@@ -10,6 +10,7 @@ android/build/
 test-results/
 .playwright-cli/
 /build/
+desktop-wv2/target/
 .DS_Store
 *.ym
 *.ym.prev
