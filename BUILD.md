@@ -1,33 +1,48 @@
 # 本机构建和验证
 
-Windows Hello 原生模块依赖 Visual Studio C++ x64 工具及 Windows 11 SDK。打包时自动重新编译。开发运行前需执行 npm run hello。
+Windows 桌面端已迁移至 **Rust + 原生 WebView2**（`desktop-wv2/`），直接复用 Windows 10/11 系统常驻 Evergreen WebView2 Runtime，单文件绿色便携输出（约 1.3 MB），并内置原生 WinRT Windows Hello 验证与旧版 Electron `safeStorage`（OSCrypt `v10`）书库无缝兼容解密。
 
-使用 Windows x64、Node 24、JDK 17、Android SDK 35 与 Build Tools 35.0.0。Android 模块与 Windows 共用 web 目录。运行目录为本文件所在目录。
+## 环境依赖
+
+- **Windows 桌面端**：Windows 10/11 x64、Rust 工具链（`stable-x86_64-pc-windows-msvc`）与 Visual Studio C++ 构建工具、Node 22+（用于测试与打包编排）、Python 3（用于 ZIP 归档校验）。
+- **Android 端**：JDK 17、Android SDK 35 与 Build Tools 35.0.0。Android 模块与 Windows 共用 `web/` 目录。
+
+## 快速构建与打包
 
 ```powershell
 npm ci
-npm run hello
-node node_modules/electron/install.js
 node tools/vendor.cjs
 npm test
-npm run start
+cargo test --manifest-path desktop-wv2/Cargo.toml
+npm run pack
+python tools/archive.py
 ```
 
-关闭开发窗口后运行以下命令。Android 构建读取 JAVA_HOME 和 ANDROID_HOME，优先使用已经缓存的 JDK 17。
+打包完成后生成：
+- 便携程序：`dist\Writing\想要写作.exe`（单文件原生可执行程序，前端资源编译期内嵌）与 `dist\Writing\使用说明.md`
+- 发布压缩包：`dist\Writing-Windows-x64.zip`
+
+## 自动化端到端验收
+
+WebView2 宿主在未设置测试环境变量时默认关闭调试端口；端到端测试脚本通过 `YINMO_CDP_PORT` 自动拉起临时 CDP 调试端口并复用 Playwright 进行全量校验：
 
 ```powershell
-npm run pack
 node tools/desktop-check.cjs "$PWD\dist\Writing\想要写作.exe"
 node tools/shelf-check.cjs "$PWD\dist\Writing\想要写作.exe"
-python tools/archive.py
+node tools/migrate-v10-check.cjs "$PWD\dist\Writing\想要写作.exe"
+```
+
+## Android 构建
+
+```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\android.ps1
 ```
 
-首次构建会生成仅供本地安装升级使用的签名文件及其随机口令，保存在 `%LOCALAPPDATA%\YinmoBuildKeys`，未打包到源代码。请私下备份该目录。升级 Android 时保留应用 ID 和签名并提高 versionCode。Windows 使用便携目录，未购买或附加代码签名证书。
+首次构建会生成仅供本地安装升级使用的签名文件及其随机口令，保存在 `%LOCALAPPDATA%\YinmoBuildKeys`，未打包到源代码。请私下备份该目录。升级 Android 时保留应用 ID 和签名并提高 `versionCode`。Windows 使用便携可执行文件，未购买或附加代码签名证书。
+
+## 其他专项校验
 
 - `node tools/word-fixtures.cjs` 创建含中文的 DOC 和 DOCX 测试样本并验证 DOC 提取。
-- `node tools/check-word.cjs "文档目录"` 依赖本地 Python 3 和 Chrome。文件仅在本机处理，按 XML 正文文字比对忽略空白的摘要，再测试批量导入和加密重开。输出仅含汇总结果与失败序号。
+- `node tools/check-word.cjs "文档目录"` 依赖本地 Python 3 和 Chrome，验证批量 Word 导入与加密重开。
 - `npm test` 测试口令、篡改检测、回环 TCP 连接、并行版本和账号变更相关的消息认证。
-- 旧版迁移验证使用 `node tools/upgrade-check.cjs`，需保留 dist/Yinmo 中的 1.0 程序。
-- Android 模拟器验收使用独立 debug 应用，`tools/android-check.cjs` 连接该应用的 WebView 测试端口 19873。正式 APK 关闭该调试接口。
-- `node tools/loopback-fixture.cjs` 在 test-results 下创建独立本地联调副本，仅用于无 Tailscale 时的回环测试。以 Gradle 在该副本的 android 目录内构建 debug，安装至空白模拟器。用 adb reverse 将设备 TCP 47231 映射至本机同一端口，用 adb forward 将 19874 映射到该测试应用的 WebView 调试端口，打开应用后运行 `node tools/loopback-check.cjs`。该检查覆盖跨端账号登录、双向同步和冲突处理，无法验证实际 Tailscale 路由与访问授权。交付只使用正式 dist 目录中的构建。
+- `node tools/loopback-fixture.cjs` 与 `node tools/loopback-check.cjs` 用于在无 Tailscale 环境下验证跨端回环双向同步和冲突合并。

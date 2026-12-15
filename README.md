@@ -37,8 +37,8 @@
 
 ### 方式一：直接下载安装包（推荐）
 前往本仓库 [**Releases**](https://github.com/Feist-totoo/iWrite/releases) 页面获取最新版本：
-- **Windows (x64)**：下载 `iWrite-v1.5.0-Windows-x64.zip`，完整解压后直接运行 `想要写作.exe`。
-- **Android**：下载安装 `iWrite-v1.5.0-Android.apk`（需 Android 9 及以上与现代系统 WebView）。
+- **Windows (x64 · 原生 WebView2 极速轻量版)**：下载 `iWrite-v1.6.0-Windows-x64.zip`（约 **0.48 MB**，解压后单文件 `想要写作.exe` 仅 **1.30 MB**，免安装直接运行；自动免口令无缝兼容旧版 Electron `v1.5.0` 加密书库）。
+- **Android**：下载安装 `iWrite-v1.6.0-Android.apk`（需 Android 9 及以上与现代系统 WebView）。
 
 ### 方式二：常用快捷键（Windows）
 
@@ -66,22 +66,24 @@
 
 ```text
 iWrite/
-├── web/        # 跨平台核心前端、加密书库、DOC/DOCX/TXT 离线解析、书架与同步协议
-├── desktop/    # Electron 桌面壳、TCP 私网同步服务与 Windows Hello 原生 C++ 模块
-├── android/    # Android WebView 容器、Keystore 密钥托管与本地安全桥接
-├── tests/      # 加密书库、防篡改、扫码配对、TCP 双向同步、并发合并与计时单测
-├── tools/      # 桌面/安卓打包、校验与自动化端到端验收脚本
-└── BUILD.md    # 完整环境依赖、打包与测试指南
+├── web/          # 跨平台核心前端、加密书库、DOC/DOCX/TXT 离线解析、书架与同步协议
+├── desktop-wv2/  # Rust + 原生 WebView2 Windows 宿主（内嵌前端、DPAPI/v10 兼容、WinRT Hello 与 TCP 同步服务）
+├── desktop/      # 原 Electron 桌面参考实现与同步协议模块
+├── android/      # Android WebView 容器、Keystore 密钥托管与本地安全桥接
+├── tests/        # 加密书库、防篡改、扫码配对、TCP 双向同步、并发合并与计时单测
+├── tools/        # WebView2/Android 打包、归档校验与端到端自动化验收脚本
+└── BUILD.md      # 完整环境依赖、打包与测试指南
 ```
 
-本地运行测试（Node.js 22+）：
+本地运行测试（Node.js 22+ & Rust）：
 
 ```powershell
 npm ci
 npm test
+cargo test --manifest-path desktop-wv2/Cargo.toml
 ```
 
-完整的 Windows Hello 原生模块编译、Electron 桌面打包与 Android APK 构建说明请参阅 [BUILD.md](./BUILD.md)。
+完整的 Rust + WebView2 单文件桌面打包与 Android APK 构建说明请参阅 [BUILD.md](./BUILD.md)。
 
 ---
 
