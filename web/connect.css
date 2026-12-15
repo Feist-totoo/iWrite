@@ -1,0 +1,21 @@
+dialog[data-connect]{width:min(460px,100vw)}
+.connection{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.connection select{width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:10px;border-radius:7px;font:inherit}
+.connection summary{cursor:pointer;color:var(--accent);padding:10px 0}
+.connect-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px}
+.connect-row>span{min-width:0}
+.connection small{display:block;font-size:12px;color:var(--sub);margin:4px 0}
+.connect-group{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.connection button:not(.pwd-eye){flex-shrink:0;min-height:40px}
+.connect-btn{color:var(--accent);padding:9px 0;gap:9px}
+.connection>.connect-btn{width:100%;margin-top:8px;min-height:46px}
+.connection>.primary{color:var(--btn-ink);background:var(--btn)}
+.connection video{display:block;width:100%;max-height:46vh;aspect-ratio:1;object-fit:cover;background:#202321}
+#dialog .connect-error{color:var(--red);font-size:14px}
+.pair-layout{display:grid;grid-template-columns:48% minmax(0,1fr);gap:14px;align-items:center;margin:16px 0}
+.pair-code{display:block;background:white;width:100%;height:auto}
+.pair-layout button{color:var(--accent);font-size:13px;padding:0}
+.pair-layout .connect-row{font-variant-numeric:tabular-nums}
+.connect-guide{margin:24px 0}
+.connect-guide>svg{display:block;width:32px;height:32px;margin-bottom:14px;color:var(--accent)}
+@media(max-width:420px){.pair-layout{grid-template-columns:1fr}.pair-code{width:180px;margin:auto}}

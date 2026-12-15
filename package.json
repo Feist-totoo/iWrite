@@ -1,0 +1,27 @@
+{
+  "name": "yinmo-writer",
+  "productName": "想要写作",
+  "version": "1.5.0",
+  "private": true,
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.mjs",
+    "hello": "tools\\hello-build.cmd",
+    "pack": "npm run hello && node tools/package.cjs"
+  },
+  "devDependencies": {
+    "@electron/asar": "^4.3.4",
+    "@resvg/resvg-js": "^2.6.2",
+    "cfb": "^1.2.2",
+    "electron": "45.7.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "jsqr": "^1.4.0",
+    "node-api-headers": "^1.9.0",
+    "playwright-core": "^1.57.0",
+    "png-to-ico": "^3.0.1",
+    "qrcode-generator": "^2.0.4",
+    "resedit": "^3.1.1"
+  }
+}

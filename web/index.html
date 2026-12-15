@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN" data-skin="dark"><head><meta charset="utf-8"><title>想要写作</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:; media-src 'self' blob:; connect-src 'none';object-src 'none';form-action 'none';base-uri 'none';frame-src 'none'">
+<link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="shelf.css"><link rel="stylesheet" href="connect.css">
+<script type="module" src="app.mjs"></script></head>
+<body spellcheck="false">
+<header><div id="nav"></div><b class="brand">想要写作</b><button id="bookBar" type="button" data-act="library" title="打开书架" hidden></button><div id="path"></div><i class="space"></i><div id="quick"></div><div id="windows"></div></header>
+<section id="start"></section>
+<section id="library" hidden tabindex="-1" aria-label="书架"></section>
+<main hidden>
+<div id="shade"></div>
+<aside id="catalog" aria-label="目录">
+<div class="row shelf"><b id="shelfTitle">篇章</b><i class="space"></i><div id="new"></div></div>
+<input type="search" id="filter" placeholder="搜索书名、章节和正文" hidden><div id="tree"></div>
+<div id="foot"></div>
+</aside>
+<article>
+<div id="meta"><button id="words" data-act="stats" title="写作统计"></button></div>
+<div id="findbar" hidden><input placeholder="查找本章" id="query"><span id="matches"></span><div id="findkeys"></div></div>
+<div id="warning" hidden></div>
+<section id="paper">
+<div id="sheet">
+<textarea rows="1" id="title" maxlength="160" placeholder="章节标题" aria-label="章节标题" autocomplete="off"></textarea>
+<textarea id="body" aria-label="正文" placeholder="写下第一句…" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+</div>
+<div id="empty" hidden></div>
+</section>
+<div id="fab"></div>
+<footer><button id="saved"></button><i class="space"></i><button id="running" data-act="stats"></button><div id="status"></div></footer>
+</article>
+<aside id="notes" aria-label="角色与素材" hidden>
+<div id="notehead" class="row"></div>
+<div id="tabs" class="row"></div>
+<input type="search" id="notequery" placeholder="搜索角色">
+<div id="items"></div>
+<div id="notefoot"></div>
+</aside></main>
+<button id="exitFocus" hidden title="退出专注"></button>
+<dialog><div id="dialog"></div></dialog>
+<div id="notice" role="status" hidden></div>
+<input type="file" id="upload" accept=".doc,.docx,.txt" multiple hidden>
+<input type="file" id="restore" accept=".ym" hidden>
+</body></html>

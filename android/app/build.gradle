@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' version '8.12.3' }
+android {
+    namespace 'ink.yinmo.writer'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'ink.yinmo.writer'
+        minSdk 28
+        targetSdk 35
+        versionCode 7
+        versionName '1.5.0'
+    }
+    buildTypes.debug.applicationIdSuffix '.dev'
+    sourceSets.main.assets.srcDirs=['../../web']
+    compileOptions {sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17}
+    def signingDir=System.getenv('YINMO_SIGNING')
+    if(signingDir) {
+        signingConfigs {
+            local {
+                storeFile file(signingDir+'/yinmo.p12')
+                storePassword file(signingDir+'/signing.txt').text.trim()
+                keyAlias 'yinmo'
+                keyPassword storePassword
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.local
+    }
+}
