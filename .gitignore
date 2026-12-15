@@ -9,5 +9,7 @@ android/build/
 *.keystore
 test-results/
 .playwright-cli/
-
 /build/
+.DS_Store
+*.ym
+*.ym.prev
