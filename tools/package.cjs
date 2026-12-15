@@ -1,32 +1,54 @@
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
-async function pack(){
- const dest='dist/Writing',runtime=path.dirname(require('electron'))
- const stage=fs.mkdtempSync(path.join(os.tmpdir(),'yinmo-stage-'))
- const {createPackage}=await import('@electron/asar')
- const {default:pngToIco}=await import('png-to-ico')
- const {NtExecutable,NtExecutableResource}=await import('pe-library')
- const {Resource,Data}=await import('resedit')
- fs.mkdirSync(dest,{recursive:true})
- fs.cpSync(runtime,dest,{recursive:true,filter:p=>!['electron.exe','default_app.asar'].includes(path.basename(p))})
- const exe=NtExecutable.from(fs.readFileSync(path.join(runtime,'electron.exe')),{ignoreCert:true})
- const res=NtExecutableResource.from(exe)
- const icon=Data.IconFile.from(await pngToIco('web/mark.png'))
- for(const group of Resource.IconGroupEntry.fromEntries(res.entries)){
-    Resource.IconGroupEntry.replaceIconsForResource(res.entries,group.id,group.lang,icon.icons.map(v=>v.data))
- }
- for(const vi of Resource.VersionInfo.fromEntries(res.entries)){
-    vi.setFileVersion(1,5,0,0,1033);vi.setProductVersion(1,5,0,0,1033)
-    vi.setStringValues({lang:1033,codepage:1200},{ProductName:'想要写作',FileDescription:'想要写作 · 私密写作',CompanyName:'Yinmo',InternalName:'Yinmo',OriginalFilename:'想要写作.exe',LegalCopyright:'Yinmo 2026'})
-    vi.outputToResourceEntries(res.entries)
- }
- res.outputResource(exe)
- fs.writeFileSync(path.join(dest,'想要写作.exe'),Buffer.from(exe.generate()))
- for(const name of ['web','desktop'])fs.cpSync(name,path.join(stage,name),{recursive:true})
- const {name,main,productName,version}=require('../package.json')
- fs.writeFileSync(path.join(stage,'package.json'),JSON.stringify({name,productName,main,version}))
- fs.copyFileSync('build/hello.node',path.join(dest,'resources/hello.node'))
- await createPackage(stage,path.join(dest,'resources/app.asar'))
- if(fs.existsSync('README.md'))fs.copyFileSync('README.md',path.join(dest,'使用说明.md'))
- console.log('Windows x64 build complete')
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const { execFileSync } = require('node:child_process')
+
+function findCargo() {
+  const homeBin = path.join(os.homedir(), '.cargo', 'bin', 'cargo.exe')
+  if (fs.existsSync(homeBin)) return homeBin
+  return 'cargo'
 }
-pack().catch(e=>{console.error(e);process.exitCode=1})
+
+function pack() {
+  const root = path.resolve(__dirname, '..')
+  const manifest = path.join(root, 'desktop-wv2', 'Cargo.toml')
+  const cargo = findCargo()
+  const cargoDir = path.dirname(cargo)
+  const env = { ...process.env }
+  if (path.isAbsolute(cargo)) {
+    env.PATH = `${cargoDir};${env.PATH || ''}`
+  }
+
+  console.log('Building WebView2 native Windows host (release)...')
+  execFileSync(cargo, ['build', '--release', '--manifest-path', manifest], {
+    cwd: root,
+    env,
+    stdio: 'inherit',
+  })
+
+  const builtExe = path.join(root, 'desktop-wv2', 'target', 'release', 'iwrite.exe')
+  if (!fs.existsSync(builtExe)) {
+    throw new Error(`Expected built binary not found: ${builtExe}`)
+  }
+
+  const dest = path.join(root, 'dist', 'Writing')
+  fs.rmSync(dest, { recursive: true, force: true })
+  fs.mkdirSync(dest, { recursive: true })
+
+  const outExe = path.join(dest, '想要写作.exe')
+  fs.copyFileSync(builtExe, outExe)
+  const readme = path.join(root, 'README.md')
+  if (fs.existsSync(readme)) {
+    fs.copyFileSync(readme, path.join(dest, '使用说明.md'))
+  }
+
+  const sizeMB = (fs.statSync(outExe).size / (1024 * 1024)).toFixed(2)
+  console.log(`Windows x64 WebView2 build complete: ${outExe} (${sizeMB} MB)`)
+}
+
+try {
+  pack()
+} catch (e) {
+  console.error(e)
+  process.exitCode = 1
+}
