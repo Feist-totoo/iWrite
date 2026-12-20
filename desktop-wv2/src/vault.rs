@@ -234,3 +234,66 @@ pub fn export_file(hwnd: isize, name: &str, data_b64: &str) -> Result<bool, Stri
     fs::write(&out_path, &bytes).map_err(|e| e.to_string())?;
     Ok(true)
 }
+
+
+fn reveal_backup(path: &Path) -> bool {
+    use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<_> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    unsafe {
+        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
+            return false;
+        }
+        let item = ILCreateFromPathW(PCWSTR(wide.as_ptr()));
+        let selected = !item.is_null() && SHOpenFolderAndSelectItems(item, None, 0).is_ok();
+        if !item.is_null() {
+            ILFree(Some(item));
+        }
+        CoUninitialize();
+        selected
+    }
+}
+
+pub fn backup_zip(stamp: &str, data: &str) -> Result<serde_json::Value, String> {
+    if stamp.len()!=15 || stamp.as_bytes()[8]!=b'-' ||
+        !stamp.bytes().enumerate().all(|(i,b)| i==8 || b.is_ascii_digit()) {
+        return Err("备份日期无效".into());
+    }
+    let bytes = BASE64.decode(data).map_err(|_| "压缩包数据无效")?;
+    if !bytes.starts_with(b"PK\x03\x04") || bytes.len()<22 ||
+        !bytes[bytes.len()-22..].starts_with(b"PK\x05\x06") {
+        return Err("压缩包不完整".into());
+    }
+    let dir = data_folder().join("Backups");
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建备份目录：{e}"))?;
+    for i in 0..1000 {
+        let suffix = if i==0 { String::new() } else {format!("-{i}")};
+        let path = dir.join(format!("想要写作-全部存稿-{stamp}{suffix}.zip"));
+        if path.exists() {continue;}
+        let tmp = path.with_extension("part");
+        let mut file = match File::options().create_new(true).write(true).open(&tmp) {
+            Ok(file) => file,
+            Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("无法创建备份：{e}")),
+        };
+        let written = file.write_all(&bytes).and_then(|_|file.sync_all());
+        drop(file);
+        let result = written.and_then(|_| {
+            // Same-volume atomic publication without replacing any existing backup.
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn MoveFileW(from: *const u16, to: *const u16) -> i32;
+            }
+            use std::os::windows::ffi::OsStrExt;
+            let wide = |p: &Path| p.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+            if unsafe { MoveFileW(wide(&tmp).as_ptr(), wide(&path).as_ptr()) } == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+        let _ = fs::remove_file(&tmp);
+        result.map_err(|e|format!("备份失败：{e}"))?;
+        return Ok(serde_json::json!({"path":path,"selected":reveal_backup(&path)}));
+    }
+    Err("备份文件重名，请稍后重试".into())
+}

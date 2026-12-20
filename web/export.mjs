@@ -52,3 +52,49 @@ export async function poster(title,text,dark=false){
   }
   return {ext:'zip',data:zipSync(files,{level:0})}
 }
+
+
+// Numeric prefixes keep sibling names unique even after Windows sanitization.
+export function draftArchive(live, revisions){
+  const groups=new Map(),variants=new Map()
+  for(const row of live){
+    if(row.gone||!['book','volume','chapter'].includes(row.kind))continue
+    if(!groups.has(row.parent))groups.set(row.parent,[])
+    groups.get(row.parent).push(row)
+  }
+  for(const r of revisions){
+    if(r.gone||r.kind!=='chapter')continue
+    if(!variants.has(r.id))variants.set(r.id,[])
+    variants.get(r.id).push(r)
+  }
+  const files=Object.create(null),encoder=new TextEncoder()
+  let count=0,branches=0
+  function label(n,title){
+    const safe=title.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim().slice(0,42)
+      .replace(/[\uD800-\uDBFF]$/,'').replace(/[. ]+$/,'')
+    return String(n).padStart(4,'0')+' '+(safe||'未命名')
+  }
+  function walk(parent,prefix){
+    const list=groups.get(parent)||[]
+    list.forEach((r,i)=>{
+      const path=prefix+label(i+1,r.title)
+      if(r.kind!=='chapter'){
+        if(groups.has(r.id))walk(r.id,path+'/')
+        else files[path+'/']=new Uint8Array()
+        return
+      }
+      count++
+      files[path+'.txt']=encoder.encode(r.text)
+      let index=0
+      for(const other of variants.get(r.id)||[]){
+        if(other.rev===r.rev)continue
+        files[prefix+label(i+1,other.title)+'（分支 '+(++index)+'）.txt']=encoder.encode(other.text)
+        branches++
+      }
+    })
+  }
+  walk(null,'')
+  if(!count)throw Error('书库里还没有可备份的章节')
+  if(Object.keys(files).length>=65535)throw Error('目录和文件数量已超过单个 ZIP 的上限')
+  return {count,branches,data:zipSync(files,{level:4})}
+}

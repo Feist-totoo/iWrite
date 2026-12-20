@@ -496,6 +496,10 @@ fn main() {
                                     crypto_key::handle_local_key(&folder, wrapped)
                                         .and_then(|k| serde_json::to_value(k).map_err(|e| e.to_string()))
                                 }
+                                "backupZip" => vault::backup_zip(
+                                    args.first().and_then(Value::as_str).unwrap_or(""),
+                                    args.get(1).and_then(Value::as_str).unwrap_or(""),
+                                ),
                                 "export" => {
                                     let name = args
                                         .first()

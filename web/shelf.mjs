@@ -27,7 +27,7 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
  const current=()=>list[index()]
  const button=(name,label,action,short=false)=>btn(name,label,action,!short)
  root.innerHTML='<div class="s-top"><div><h1>我的书架</h1><div class="s-kicker">MANUSCRIPT &nbsp; ARCHIVE</div></div>'+
- '<div class="s-actions">'+button('search','检索','sSearch')+button('markBook','收藏','sStars')+button('sort','排序','sSort',true)+button('plus','新书','newbook')+'</div></div>'+
+ '<div class="s-actions">'+button('search','检索','sSearch')+button('markBook','收藏','sStars')+button('sort','排序','sSort',true)+(globalThis.desktop?.backupZip?button('export','备份 ZIP','backupZip'):'')+button('plus','新书','newbook')+'</div></div>'+
  '<div class="s-scene"><div class="s-haze"></div><div class="s-array"></div></div>'+
  '<div class="s-info" aria-live="polite"></div>'+
  '<div class="s-bottom"><div class="s-count"></div><div class="s-paging">'+button('back','上一本','sPrev',true)+'<input type="range" min="0" value="0" aria-label="选择书稿">'+button('right','下一本','sNext',true)+'</div><div class="s-total"></div>'+button('import','导入','import')+button('trash','回收站','trash',true)+'</div>'+

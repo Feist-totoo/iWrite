@@ -88,6 +88,7 @@
     hello: verify => invoke('hello', [Boolean(verify)]),
     load: previous => invoke('load', [Boolean(previous)]),
     save: (raw, recover) => invoke('save', [raw, Boolean(recover)]),
+    backupZip: (stamp, data) => invoke('backupZip', [stamp, data]),
     exportFile: (name, data) => invoke('export', [name, data]),
     host: (on, mode) => invoke('host', [on, mode ?? null]),
     localKey: wrapped => invoke('localKey', [wrapped || '']),

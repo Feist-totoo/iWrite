@@ -50,45 +50,29 @@ export class WritingSession {
   get total(){return Object.values(this.db.times).reduce((sum,v)=>sum+v,0)}
 }
 
-// The final key is deliberately a number. Letter prefixes never overlap editing commands.
-export const prefixes=['Ctrl','Alt','Alt+Shift','Ctrl+Shift','Ctrl+M','Ctrl+K','Ctrl+J']
-export const digits=Array.from({length:9},(_,k)=>String(k+1))
+
+const symbols={Minus:'-',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',Backquote:'\x60'}
+export const shortcuts=[...'1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ',...Object.values(symbols)].map(k=>'Alt+'+k)
+export const validKey=key=>shortcuts.includes(key)
+// Interpret old bindings at read time without modifying the encrypted manuscript.
+export function binding(row){
+  const key=row?.shortcut
+  if(validKey(key))return key
+  return /^(?:Ctrl|Alt|Alt\+Shift|Ctrl\+(?:Shift|M|K|J))\+[1-9]$/.test(key)?'Alt+'+key.at(-1):''
+}
 export function freeKey(list){
-  return digits.map(n=>'Ctrl+'+n).find(combo=>!list.some(r=>r.shortcut===combo))||''
+  const used=new Set(list.map(binding))
+  return shortcuts.find(key=>!used.has(key))||''
 }
-export function validKey(combo){
-  const parts=combo.split('+')
-  return digits.includes(parts.pop())&&prefixes.includes(parts.join('+'))
+export function keyCombo(e){
+  if(e.isComposing||e.keyCode===229||e.ctrlKey||e.shiftKey||e.metaKey||e.getModifierState?.('AltGraph'))return ''
+  const key=/^(Key[A-Z]|Digit[0-9])$/.test(e.code)?e.code.at(-1):symbols[e.code]
+  return key?'Alt+'+key:''
 }
-export class Chord {
-  constructor(){this.reset()}
-  reset(){this.held=new Set();this.invalid=false}
-  up(e){
-    this.held.delete(e.code)
-    if(!e.ctrlKey&&!e.altKey)this.reset()
-  }
-  down(e,active){
-    if(e.isComposing||e.keyCode===229||e.metaKey||e.getModifierState?.('AltGraph')){this.reset();return null}
-    if(!e.ctrlKey&&!e.altKey){this.reset();return null}
-    if(e.ctrlKey&&e.altKey){this.invalid=true;return null}
-    if(/^(Control|Alt|Shift)/.test(e.code))return null
-    if(/^Key[A-Z]$/.test(e.code)){
-      this.held.add(e.code)
-      const prefix='Ctrl+'+e.code.slice(-1)
-      if(e.ctrlKey&&!e.shiftKey&&prefixes.includes(prefix)&&active.some(k=>k.startsWith(prefix+'+'))){
-        e.preventDefault()
-      }
-      return null
-    }
-    const match=/^(?:Digit|Numpad)([1-9])$/.exec(e.code)
-    if(!match||this.invalid||this.held.size>1)return null
-    const parts=[e.ctrlKey?'Ctrl':'Alt']
-    if(e.shiftKey)parts.push('Shift')
-    if(this.held.size)parts.push([...this.held][0].slice(-1))
-    parts.push(match[1])
-    const combo=parts.join('+')
-    if(!validKey(combo)||!active.includes(combo))return null
-    e.preventDefault()
-    return e.repeat?null:combo
-  }
+export function matchShortcut(e,list){
+  if(!e.altKey)return ''
+  const combo=keyCombo(e)
+  if(!combo||!list.some(r=>binding(r)===combo))return ''
+  e.preventDefault()
+  return e.repeat?'':combo
 }

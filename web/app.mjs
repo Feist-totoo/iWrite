@@ -1,11 +1,11 @@
-import {WritingSession,duration,mergeTimes,Chord,validKey,freeKey,prefixes,digits} from './writing.mjs'
+import {WritingSession,duration,mergeTimes,binding,validKey,freeKey,shortcuts,keyCombo,matchShortcut} from './writing.mjs'
 import {uid,blank,addBook,insert,primary,children,edit,merge,pack,unpack,derive,credentials,count,typeset,txt,b64,maxBytes,ipOK,lanIP} from './core.mjs'
 import {icon,button as btn} from './icons.mjs'
 import {phoneSync,receive} from './sync.mjs'
 import {extract,split} from './import.mjs'
 import {createConnectionUI} from './connect.mjs'
 import {makeShelf} from './shelf.mjs'
-import {poster} from './export.mjs'
+import {poster,draftArchive} from './export.mjs'
 
 const $=s=>document.querySelector(s)
 const android=window.AndroidInk, desktop=window.desktop
@@ -276,7 +276,6 @@ function settings(){
 }
 
 let session,section='person',sortMode='order',checkpoint=0
-const chord=new Chord()
 function quick(){
  if(!db)return
  const label=synching?'同步中':syncError?'同步离线':lastSync?lastSync+' 已同步':liveIp?'等待手机':'私密同步'
@@ -395,25 +394,43 @@ function noteList(){
  $('#notequery').placeholder=section==='person'?'搜索名字、备注':'搜索素材'
  $('#items').innerHTML=list.map((r,i)=>{
    if(!(r.title+r.text).toLowerCase().includes(q))return ''
-   const duplicate=r.shortcut&&list.filter(x=>x.shortcut===r.shortcut).length>1
-   return '<div class="item"><div class="row"><button class="put" title="插入正文" data-act="put-'+r.id+'">'+esc(r.title)+'</button>'+space+compact('pen','编辑','editNote-'+r.id)+'</div><small>'+esc(r.text.slice(0,120))+'</small><div class="row"><small>'+esc(duplicate?'快捷键冲突，请修改':r.shortcut||'')+'</small>'+space+(i?compact('up','上移','raise-'+r.id):'')+(i<list.length-1?compact('down','下移','lower-'+r.id):'')+compact('trash','删除','delNote-'+r.id)+'</div></div>'
+   const duplicate=binding(r)&&list.filter(x=>binding(x)===binding(r)).length>1
+   return '<div class="item"><div class="row"><button class="put" title="插入正文" data-act="put-'+r.id+'">'+esc(r.title)+'</button>'+space+compact('pen','编辑','editNote-'+r.id)+'</div><small>'+esc(r.text.slice(0,120))+'</small><div class="row"><small>'+esc(duplicate?'快捷键冲突，请修改':binding(r))+'</small>'+space+(i?compact('up','上移','raise-'+r.id):'')+(i<list.length-1?compact('down','下移','lower-'+r.id):'')+compact('trash','删除','delNote-'+r.id)+'</div></div>'
  }).join('')||'<p class="muted">'+(q?'没有匹配项':'点右上角 ＋ 添加'+kindName[section])+'</p>'
  $('#notefoot').innerHTML='<small>点'+(section==='person'?'名字插入角色名':'标题插入素材正文')+'</small>'
 }
 function noteForm(r){
- const person=section==='person',key=r?r.shortcut:freeKey(entries())
- const options=(list)=>list.map(v=>'<option>'+v+'</option>').join('')
+ const person=section==='person',key=r?binding(r):freeKey(entries())
+ const taken=k=>entries().find(x=>x!==r&&binding(x)===k)
+ const options=()=>shortcuts.map(k=>{
+   const owner=taken(k)
+   return '<option value="'+esc(k)+'"'+(owner?' disabled':'')+'>'+esc(k)+(owner?' · '+esc(owner.title):'')+'</option>'
+ }).join('')
  modal((r?'编辑':'添加')+kindName[section],'<form>'+field(person?'名字':'标题','noteName',r?.title||'','text','required maxlength="80"')+'<label>'+(person?'角色备注':'素材正文')+'</label><textarea id="noteText" rows="5">'+esc(r?.text||'')+'</textarea>'+
- (person?'<label>插入快捷键</label><div class="row"><select id="prefix"><option value="">不绑定</option>'+options(prefixes)+'</select><select id="digit">'+options(digits)+'</select></div><p>按住左侧组合键，再按数字。仅在正文中生效。</p>':'')+submit('保存')+'</form>',{},()=>{
+ (person?'<label for="shortcut">插入快捷键</label><select id="shortcut"><option value="">不绑定</option>'+options()+'</select><p id="keyHint">从列表选择，或聚焦后按 Alt + 字母、数字或标点。仅在正文中生效。</p>':'')+submit('保存')+'</form>',{},()=>{
    const name=$('#noteName').value.trim(),text=$('#noteText').value
    if(!name||!person&&!text.trim())throw Error('请填写标题和内容')
-   const shortcut=person&&$('#prefix').value?$('#prefix').value+'+'+$('#digit').value:''
-   if(shortcut&&(!validKey(shortcut)||entries().some(x=>x!==r&&x.shortcut===shortcut)))throw Error('该组合已占用或不可用，请换一个')
+   const shortcut=person?$('#shortcut').value:''
+   if(shortcut&&(!validKey(shortcut)||taken(shortcut)))throw Error('该组合已占用或不可用，请换一个')
    const row=r||insert(db,section,name,bookId())
    edit(db,row,{title:name,text,shortcut})
    close();$('#notequery').value='';render();changed()
  })
- if(person&&key){$('#prefix').value=key.slice(0,-2);$('#digit').value=key.at(-1)}
+ if(person){
+   const select=$('#shortcut'),hint=$('#keyHint')
+   select.value=key
+   if(key&&taken(key))hint.textContent=key+' 已被其他角色使用，请重新选择。'
+   select.onchange=()=>hint.textContent=select.value?'正文中按 '+select.value+' 插入角色名':'不使用快捷键'
+   select.onkeydown=e=>{
+     const combo=keyCombo(e)
+     if(!combo)return
+     e.preventDefault()
+     const owner=taken(combo)
+     if(owner){hint.textContent=combo+' 已绑定「'+owner.title+'」，请选择其他键。';return}
+     select.value=combo
+     select.onchange()
+   }
+ }
 }
 function put(r){
  if(!current()||r.parent!==bookId())return
@@ -675,11 +692,30 @@ async function exportData(r,image=false){
   const name=(r.title.trim()||'未命名').slice(0,75)+'.'+gen.ext
   if(await api.export(name,gen.data)){close();toast('已导出 '+gen.ext.toUpperCase())}
 }
+let makingZip=false
+async function backupZip(){
+  if(makingZip||!desktop?.backupZip)return
+  makingZip=true
+  try{
+    if(dlg.open)close()
+    toast('正在打包全部存稿…')
+    await flush()
+    const {count,branches,data}=draftArchive(rows,db.rows)
+    const d=new Date(),two=n=>String(n).padStart(2,'0')
+    const stamp=d.getFullYear()+two(d.getMonth()+1)+two(d.getDate())+'-'+two(d.getHours())+two(d.getMinutes())+two(d.getSeconds())
+    const result=await desktop.backupZip(stamp,b64(data))
+    if(!result.selected){
+      modal('备份已保存','<p>资源管理器未能定位文件，请复制路径打开。</p>'+field('压缩包位置','zipPath',result.path,'text','readonly'))
+    }else toast('已备份 '+count+' 章'+(branches?'、'+branches+' 个分支':'')+' · ZIP 未加密')
+  }catch(e){modal('无法备份存稿','<p>'+esc(e.message)+'</p>')}
+  finally{makingZip=false}
+}
 function exportDialog(r=current()){
   const list=r?byKey(r):[]
   modal('导出','<p>TXT 和图片是明文副本，请选择可信位置。</p>'+
     (r?.kind==='chapter'?choice('image','本章长图 · PNG','过长时分图保存为 ZIP','long'):'')+
     list.map((n,i)=>choice('export',({chapter:'本章',volume:'本卷',book:'整本书'})[n.kind]+' · TXT',n.title,'txt'+i)).join('')+
+    (desktop?.backupZip?choice('export','一键备份全部存稿 · ZIP','明文 TXT，按书籍、分卷、章节整理，完成后定位文件','backupZip'):'')+
     choice('lock','加密备份 · YM','保留整个书库与历史，不含同步账号','backup')+
     '<div class="row">'+link('合并加密备份','restore')+space+link('书库空间','storage')+'</div>',
     {long:()=>exportData(r,true),backup,...Object.fromEntries(list.map((n,i)=>['txt'+i,()=>exportData(n)]))})
@@ -817,7 +853,7 @@ function guide(){
       '<div class="sec-actions" style="margin-top:14px"><button type="button" data-act="backup">'+icon('key')+'<span>导出加密备份</span></button><button type="button" data-act="trash">'+icon('trash')+'<span>查看回收站</span></button></div>'+backBtn),
     syncGuide:()=>modal('多端私密同步指南','<div class="guide-body"><p>1. 电脑选择同一局域网或 Tailscale 私网，创建同步账号。</p><p>2. 手机点云朵扫码，输入同步密码。忘记时，在电脑点「忘记密码」并用 Windows Hello 验证重设。登录后自动绑定，启动时尝试同步。</p><p>3. 并行冲突不丢稿：若两端离线修改同一章，系统会同时保留两个版本并在顶部提示你对比、手动合并。</p></div>'+
       '<div class="sec-actions" style="margin-top:14px"><button type="button" data-act="sync">'+icon('cloud')+'<span>前往私密同步</span></button></div>'+backBtn),
-    advanced:()=>modal('高效写作：排版、角色与素材','<div class="guide-body"><p>1. 一键排版：工具栏「一键排版」自动将段落首行缩进两格并空一行，不满意可立即撤销。</p><p>2. 角色与素材库：右侧抽屉支持添加角色与常用素材，点击即可一键插入正文；桌面端可绑定 Ctrl+M+数字 等快捷键。</p><p>3. 导入与快捷操作：支持 DOCX / DOC / TXT 批量导入并按“第 X 章”自动分章。'+(android?'按系统返回键可退出专注、收起抽屉或最小化。':'常用快捷键：Ctrl+N 新章 · Ctrl+F 查找 · Ctrl+S 保存 · Ctrl+Shift+F 排版 · F11 专注。')+'</p></div>'+
+    advanced:()=>modal('高效写作：排版、角色与素材','<div class="guide-body"><p>1. 一键排版：工具栏「一键排版」自动将段落首行缩进两格并空一行，不满意可立即撤销。</p><p>2. 角色与素材库：右侧抽屉支持添加角色与常用素材，点击即可一键插入正文；桌面端可自定义 Alt + 字母、数字或标点插入角色名。</p><p>3. 导入与快捷操作：支持 DOCX / DOC / TXT 批量导入并按“第 X 章”自动分章。'+(android?'按系统返回键可退出专注、收起抽屉或最小化。':'常用快捷键：Ctrl+N 新章 · Ctrl+F 查找 · Ctrl+S 保存 · Ctrl+Shift+F 排版 · F11 专注。')+'</p></div>'+
       '<div class="sec-actions" style="margin-top:14px"><button type="button" data-act="people">'+icon('people')+'<span>打开角色库</span></button><button type="button" data-act="tune">'+icon('tune')+'<span>排版与主题设置</span></button></div>'+backBtn)
   })
 }
@@ -834,7 +870,7 @@ const actions={
   export:()=>exportDialog(),format,undo,redo:()=>{editor.focus();document.execCommand('redo')},
   search:()=>{$('#findbar').hidden=false;$('#query').focus();$('#query').select()},
   endFind:()=>{$('#findbar').hidden=true;editor.focus()},before:()=>find(-1),after:()=>find(),
-  backup,sync:()=>syncDialog(),trash,help:guide,clock:versions,conflict:conflicts,tune,storage,focus:()=>focus(true)
+  backupZip,backup,sync:()=>syncDialog(),trash,help:guide,clock:versions,conflict:conflicts,tune,storage,focus:()=>focus(true)
 }
 document.addEventListener('click',e=>{
   const eyeBtn=e.target.closest('[data-toggle-pwd]')
@@ -918,14 +954,14 @@ window.backAction=()=>{
 window.addEventListener('keydown',e=>{
   if(e.isComposing||dlg.open||!db)return
   if(e.key==='Escape'){window.backAction();return}
-  if(e.ctrlKey&&e.key.toLowerCase()==='b'){e.preventDefault();shelf.visible?shelf.hide():showShelf();return}
+  if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='b'){e.preventDefault();shelf.visible?shelf.hide():showShelf();return}
   if(shelf.visible){shelf.key(e);return}
   if(e.key==='F11'){e.preventDefault();focus(!document.body.classList.contains('focus'));return}
   if(e.target===editor&&(e.ctrlKey||e.altKey)){
     const list=entries('person')
-    const key=chord.down(e,list.map(r=>r.shortcut||''))
+    const key=matchShortcut(e,list)
     if(key){
-      const hits=list.filter(r=>r.shortcut===key)
+      const hits=list.filter(r=>binding(r)===key)
       if(hits.length===1)put(hits[0]);else toast('快捷键重复，请在角色库中修改')
       return
     }
@@ -939,12 +975,9 @@ window.addEventListener('keydown',e=>{
 
 let treeTimer,touch
 function pauseTime(){
- chord.reset()
  if(session){session.pause();if(checkpoint!==session.elapsed){checkpoint=session.elapsed;changed()}}
 }
 window.pauseInk=()=>{pauseTime();attempt(flush)}
-window.addEventListener('keyup',e=>chord.up(e))
-editor.addEventListener('blur',()=>chord.reset())
 $('#notequery').oninput=noteList
 $('#filter').oninput=tree
 $('#shade').onclick=()=>{hideNotes();document.body.classList.remove('drawer')}

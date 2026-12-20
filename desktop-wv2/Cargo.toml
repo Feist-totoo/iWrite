@@ -1,6 +1,6 @@
 [package]
 name = "iwrite-webview2"
-version = "1.6.0"
+version = "1.6.1"
 edition = "2021"
 description = "想要写作 · 私密写作 (Native WebView2 Desktop Host)"
 build = "build.rs"
