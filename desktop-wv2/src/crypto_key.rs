@@ -22,7 +22,7 @@ pub struct LocalKeyResult {
     pub wrapped: String,
 }
 
-fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
     let input = CRYPT_INTEGER_BLOB {
         cbData: plaintext.len() as u32,
         pbData: plaintext.as_ptr() as *mut u8,
@@ -46,7 +46,7 @@ fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-fn dpapi_unprotect(ciphertext: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn dpapi_unprotect(ciphertext: &[u8]) -> Result<Vec<u8>, String> {
     let input = CRYPT_INTEGER_BLOB {
         cbData: ciphertext.len() as u32,
         pbData: ciphertext.as_ptr() as *mut u8,

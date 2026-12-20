@@ -75,6 +75,7 @@ async function main(){
    await until('!document.querySelector("dialog").open && document.querySelectorAll(".book").length===2')
    await p.waitForFunction(()=>document.querySelectorAll('.book').length===2)
    console.log('PASS phone login & merge in both directions')
+   await run('Array.from(document.querySelectorAll(".book")).find(x=>x.innerText.includes("电脑联调")).querySelector("button").click()')
    await run('Array.from(document.querySelectorAll(".book")).find(x=>x.innerText.includes("电脑联调")).nextElementSibling.nextElementSibling.querySelector("button").click()')
    assert.equal(await run('document.querySelector("#body").value.length'),sample.length)
    await set('body','来自 Android 的修改')

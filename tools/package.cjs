@@ -32,7 +32,6 @@ function pack() {
   }
 
   const dest = path.join(root, 'dist', 'Writing')
-  fs.rmSync(dest, { recursive: true, force: true })
   fs.mkdirSync(dest, { recursive: true })
 
   const outExe = path.join(dest, '想要写作.exe')

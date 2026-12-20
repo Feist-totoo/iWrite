@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
     final String origin="https://appassets.androidplatform.net/";
     final ExecutorService worker=Executors.newCachedThreadPool();
     WebView page;
+    final WritingAI assistant=new WritingAI(this);
     FrameLayout viewport;
     ValueCallback<Uri[]> selection;
     AtomicFile library, previous;
@@ -127,6 +128,7 @@ public class MainActivity extends Activity {
             }
         });
         page.addJavascriptInterface(new Bridge(),"AndroidInk");
+        page.addJavascriptInterface(assistant,"WritingAI");
         setContentView(viewport);
         applyTheme(Color.rgb(28,29,31),true);
         viewport.requestApplyInsets();
@@ -151,6 +153,7 @@ public class MainActivity extends Activity {
         Uri uri=status==RESULT_OK&&data!=null?data.getData():null;
         if(uri!=null&&!"content".equals(uri.getScheme()))uri=null;
         final Uri dest=uri;
+        if(code==42){assistant.picked(dest);return;}
         if(code==11 && selection!=null){
             java.util.ArrayList<Uri> items=new java.util.ArrayList<>();
             if(status==RESULT_OK && data!=null && data.getClipData()!=null){

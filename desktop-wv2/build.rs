@@ -75,10 +75,10 @@ fn main() {
         res.set("InternalName", "Yinmo");
         res.set("OriginalFilename", "想要写作.exe");
         res.set("LegalCopyright", "Yinmo 2026");
-        res.set_version_info(winresource::VersionInfo::FILEVERSION, 0x0001_0006_0001_0000);
+        res.set_version_info(winresource::VersionInfo::FILEVERSION, 0x0001_0007_0000_0000);
         res.set_version_info(
             winresource::VersionInfo::PRODUCTVERSION,
-            0x0001_0006_0001_0000,
+            0x0001_0007_0000_0000,
         );
         res.compile().expect("failed to compile Windows resources");
     }

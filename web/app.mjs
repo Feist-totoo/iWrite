@@ -1,3 +1,6 @@
+import {createChat} from './chat.mjs'
+import {manualUI} from './manual.mjs'
+import {folderUI} from './folder.mjs'
 import {WritingSession,duration,mergeTimes,binding,validKey,freeKey,shortcuts,keyCombo,matchShortcut} from './writing.mjs'
 import {uid,blank,addBook,insert,primary,children,edit,merge,pack,unpack,derive,credentials,count,typeset,txt,b64,maxBytes,ipOK,lanIP} from './core.mjs'
 import {icon,button as btn} from './icons.mjs'
@@ -88,7 +91,7 @@ function toast(msg){
 const error=e=>toast(e.message||'操作失败，请重试')
 async function attempt(fn){try{await fn()}catch(e){error(e)}}
 let stopScan
-function close(){stopScan?.();stopScan=null;dlg.classList.remove('sheet');delete dlg.dataset.sync;delete dlg.dataset.connect;delete dlg.dataset.merge;dlg.close();$('#dialog').replaceChildren();activeAction={}}
+function close(){stopScan?.();stopScan=null;dlg.classList.remove('sheet');delete dlg.dataset.manual;delete dlg.dataset.sync;delete dlg.dataset.connect;delete dlg.dataset.merge;dlg.close();$('#dialog').replaceChildren();activeAction={}}
 function modal(heading,body,actions={},onSubmit){
   close()
   $('#dialog').innerHTML='<div class="row head"><h2>'+esc(heading)+'</h2>'+space+compact('close','关闭','dismiss')+'</div>'+body
@@ -144,9 +147,9 @@ function splash(body){
   $('#start').innerHTML='<div class="welcome"><div class="land"></div><div class="intro">'+body+'</div></div>'
 }
 function welcome(){
-  splash('<div class="welcome-hero"><img class="welcome-mark" src="mark.svg" alt=""><h1>想要写作</h1><p class="welcome-sub">静心落笔，稿件端到端加密留在你手中</p><div class="pills"><span>离线优先</span><span>本地加密</span><span>多端直连</span></div></div>'+
-    choice('pen','开始写第一本书','几秒建好书卷与第一章，即刻落笔','begin')+
-    choice('book','导入已有书稿','支持 Word、TXT 批量导入与自动分章','expert')+
+  splash('<div class="welcome-hero"><img class="welcome-mark" src="mark.svg" alt=""><h1>想要写作</h1><p class="welcome-sub">在本机写作，电脑和手机可通过局域网同步</p><div class="pills"><span>离线优先</span><span>本地加密</span><span>多端直连</span></div></div>'+
+    choice('pen','开始写第一本书','新手 · 输入书名，自动创建第一卷和第一章','begin')+
+    choice('book','导入已有书稿','从其他软件迁移 · Word、TXT 或整个文件夹','expert')+
     (android?choice('sync','连接电脑书库','扫描电脑二维码，输入同步密码','pair'):'')+
     '<div class="start-foot">'+link('从 .ym 加密备份恢复','restore')+'</div>')
 }
@@ -180,7 +183,7 @@ async function setup(kind){
    if(fresh)addBook(next,name)
    form.parentElement.inert=true
    try{await saveLocal(next)}finally{if(form.parentElement)form.parentElement.inert=false}
-   if(kind==='pair')syncDialog()
+   if(kind==='pair')syncDialog();else tour(fresh)
    if(fresh&&!android)editor.focus()
  })
  if(!fresh)form.requestSubmit()
@@ -235,7 +238,7 @@ const shelf=makeShelf($('#library'),{
   focusEditor:()=>{words();if(current()&&!android)editor.focus({preventScroll:true})}
 })
 function showShelf(){
-  close();hideNotes();focus(false);remember();pauseTime()
+  close();chat.hide();hideNotes();focus(false);remember();pauseTime()
   document.body.classList.remove('drawer')
   $('#findbar').hidden=true
   shelf.show()
@@ -244,7 +247,7 @@ function enter(vault,k){
   db=vault;keys=k;initialRaw=null;dirty=persisted=0;recentIds=[]
   document.body.classList.add('in-editor')
   $('#start').replaceChildren();$('#start').hidden=true;$('main').hidden=false
-  session=new WritingSession(db);checkpoint=0
+  session=new WritingSession(db);checkpoint=0;chat.init(k);volume()
   $('#nav').innerHTML=compact('bars','目录','panel')+btn('library','书架','library',true,'shelf-entry')+compact('back','返回编辑器','leaveShelf','shelf-back')
   $('#new').innerHTML=compact('search','搜索','filter')+compact('sort','排序')+compact('fold','折叠或展开')+compact('dots','更多','catalogMore')
   $('#foot').innerHTML=btn('library','书架','library',true,'foot-shelf')+btn('import','导入','import')+space+compact('trash','回收站')+compact('help','使用指南')+compact('plus','新建','create')
@@ -280,7 +283,8 @@ function quick(){
  if(!db)return
  const label=synching?'同步中':syncError?'同步离线':lastSync?lastSync+' 已同步':liveIp?'等待手机':'私密同步'
  const cls=synching?'syncing':syncError?'offline':lastSync?'online':liveIp?'waiting':''
- $('#quick').innerHTML='<button type="button" class="txt" data-act="export">TXT</button>'+btn('cloud',label,'sync',true,cls)+compact('notes','角色与素材','notes','wide')+compact('dots','更多','tools')
+ $('#quick').innerHTML='<button type="button" class="txt" data-act="export">TXT</button>'+btn('cloud',label,'sync',true,cls)+compact('notes','角色与素材','notes','wide')+compact('chat','聊天','chat')+compact('dots','更多','tools')
+ chat.badge()
 }
 const totals=new WeakMap()
 function rowCount(row){
@@ -290,7 +294,9 @@ function rowCount(row){
  totals.set(row,{rev:row.rev,n})
  return n
 }
+const seenBooks=new Set()
 function tree(){
+ for(const r of rows)if(r.kind==='book'&&!seenBooks.has(r.id)){coll.add(r.id);seenBooks.add(r.id)}
  const q=$('#filter').value.trim().toLowerCase()
  const chapters=rows.filter(r=>r.kind==='chapter'&&visible(r))
  $('#shelfTitle').textContent='篇章 ('+chapters.length+')'
@@ -305,11 +311,13 @@ function tree(){
    const date=new Date(r.at),pad=n=>String(n).padStart(2,'0')
    const meta='更新于 '+pad(date.getMonth()+1)+'-'+pad(date.getDate())+' '+pad(date.getHours())+':'+pad(date.getMinutes())+'，'+rowCount(r)+' 字'
    const excerpt=ch?'<small>'+esc(r.text.trim().slice(0,110).replace(/\s+/g,' '))+'</small><small>'+meta+'</small>':''
-   return '<div class="entry '+r.kind+(r.id===db.current?' active':'')+'"><button data-act="pick-'+r.id+'">'+(ch?'':icon(closed?'right':'down'))+'<span><b>'+esc(r.title)+(r.kind==='volume'?' ('+kids.length+')':'')+'</b>'+excerpt+'</span></button>'+(r.kind==='volume'?compact('listplus','新建章节','into-'+r.id):'')+compact('more','管理','menu-'+r.id,'opts')+'</div>'+inner
+   return '<div class="entry '+r.kind+(r.id===db.current?' active':'')+'"><button data-ref="'+r.id+'" data-kind="'+r.kind+'" data-act="pick-'+r.id+'">'+(ch?'':icon(closed?'right':'down'))+'<span><b>'+esc(r.title)+(r.kind==='volume'?' ('+kids.length+')':'')+'</b>'+excerpt+'</span></button>'+(r.kind==='volume'?compact('listplus','新建章节','into-'+r.id):'')+compact('more','管理','menu-'+r.id,'opts')+'</div>'+inner
  }
  $('#tree').innerHTML=children(rows,null).map(leaf).join('')||'<p class="muted">'+(q?'未找到匹配章节':'暂无书籍')+'</p>'
+ chat.bindCards()
 }
 function catalog(){
+ if(narrow())chat.hide()
  hideNotes()
  document.body.classList.toggle(narrow()?'drawer':'collapsed')
  tree()
@@ -324,8 +332,8 @@ function sort(){
  modal('目录排序',Object.entries(items).map(([k,v])=>btn(k===sortMode?'check':'sort',v,k)).join('<br>'),Object.fromEntries(Object.keys(items).map(k=>[k,()=>{sortMode=k;tree();close()}])))
 }
 function fold(){
- const groups=rows.filter(r=>r.kind==='volume')
- const collapse=groups.some(r=>!coll.has(r.id))
+ const groups=rows.filter(r=>['book','volume'].includes(r.kind))
+ const collapse=groups.some(r=>r.kind==='book'&&!coll.has(r.id))
  coll.clear();if(collapse)groups.forEach(r=>coll.add(r.id))
  $('#filter').value='';tree()
 }
@@ -334,7 +342,7 @@ function tools(){
  const recentHtml=recents.length?'<div class="recent-bar"><span class="recent-label">最近打开</span><div class="recent-list">'+
    recents.map(r=>'<button type="button" class="recent-item" data-act="pick-'+r.id+'">'+icon('chapter')+'<span>'+esc(r.title)+'</span></button>').join('')+
    '</div></div>':''
- const items=[['copy','复制标题','copyTitle'],['copy','复制正文','copyBody'],['export','导出与备份','export'],['search','查找本章','search'],['format','一键排版','format'],['clock','历史版本','clock'],['people','角色名字库','people'],['material','素材库','materials'],['focus','专注写作','focus'],['stats','写作统计','stats'],['import','导入文件','import'],['sync','账号与同步','sync']]
+ const items=[['copy','复制标题','copyTitle'],['copy','复制正文','copyBody'],['export','导出与备份','export'],['search','查找本章','search'],['format','一键排版','format'],['clock','历史版本','clock'],['people','角色名字库','people'],['material','素材库','materials'],['focus','专注写作','focus'],['stats','写作统计','stats'],['import','导入文件','import'],['sync','账号与同步','sync'],['import','按目录导入','folder'],['chat','聊天','chat'],['key','DeepSeek 设置','aiSettings'],['help','使用手册','help']]
  modal('写作工具',recentHtml+'<div class="grid">'+items.map(a=>btn(...a)).join('')+'</div><div class="dock">'+compact('undo','撤销')+compact('redo','重做')+compact('share','分享')+compact('palette','主题','themes')+compact('tune','设置')+'</div>')
  dlg.classList.add('sheet')
 }
@@ -380,6 +388,7 @@ function hideNotes(){
  $('#notes').hidden=true;document.body.classList.remove('rightOpen')
 }
 function showNotes(kind='person'){
+ if(innerWidth<=1100)chat.hide()
  if(!current())return toast('请先打开章节')
  document.body.classList.remove('drawer')
  section=kind;$('#notes').hidden=false;document.body.classList.add('rightOpen')
@@ -395,8 +404,9 @@ function noteList(){
  $('#items').innerHTML=list.map((r,i)=>{
    if(!(r.title+r.text).toLowerCase().includes(q))return ''
    const duplicate=binding(r)&&list.filter(x=>binding(x)===binding(r)).length>1
-   return '<div class="item"><div class="row"><button class="put" title="插入正文" data-act="put-'+r.id+'">'+esc(r.title)+'</button>'+space+compact('pen','编辑','editNote-'+r.id)+'</div><small>'+esc(r.text.slice(0,120))+'</small><div class="row"><small>'+esc(duplicate?'快捷键冲突，请修改':binding(r))+'</small>'+space+(i?compact('up','上移','raise-'+r.id):'')+(i<list.length-1?compact('down','下移','lower-'+r.id):'')+compact('trash','删除','delNote-'+r.id)+'</div></div>'
+   return '<div class="item"><div class="row"><button class="put" data-ref="'+r.id+'" data-kind="'+r.kind+'" title="插入正文" data-act="put-'+r.id+'">'+esc(r.title)+'</button>'+space+compact('pen','编辑','editNote-'+r.id)+'</div><small>'+esc(r.text.slice(0,120))+'</small><div class="row"><small>'+esc(duplicate?'快捷键冲突，请修改':binding(r))+'</small>'+space+(i?compact('up','上移','raise-'+r.id):'')+(i<list.length-1?compact('down','下移','lower-'+r.id):'')+compact('trash','删除','delNote-'+r.id)+'</div></div>'
  }).join('')||'<p class="muted">'+(q?'没有匹配项':'点右上角 ＋ 添加'+kindName[section])+'</p>'
+ chat.bindCards()
  $('#notefoot').innerHTML='<small>点'+(section==='person'?'名字插入角色名':'标题插入素材正文')+'</small>'
 }
 function noteForm(r){
@@ -499,7 +509,7 @@ function openChapter(r){
   remember()
   shelf.hide(false)
   db.current=r.id
-  for(const a of byKey(r))coll.delete(a.id)
+  for(const a of byKey(r)){coll.delete(a.id);if(a.kind==='book')seenBooks.add(a.id)}
   document.body.classList.remove('drawer')
   if(dlg.open)close()
   $('#findbar').hidden=true;$('#query').value='';lastMatch=-1
@@ -672,7 +682,7 @@ function tune(){
     '<label>正文字体</label><select id="font"><option value="song">宋体</option><option value="sans">系统黑体</option></select>'+
     [['size','字号',14,32,1],['spacing','行距',1.3,2.6,.05],...(narrow()?[['margin','左右边距',12,40,2]]:[['width','正文宽度',520,1160,20]])].map(([k,l,min,max,step])=>
       '<label>'+l+'　<output id="o'+k+'">'+s[k]+'</output></label><input type="range" data-opt="'+k+'" value="'+s[k]+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')+
-      link('角色名字与快捷键','people')+'<button class="submit primary" data-act="dismiss">完成</button>',
+      link('角色名字与快捷键','people')+link('DeepSeek 设置','aiSettings')+link('使用手册','help')+'<button class="submit primary" data-act="dismiss">完成</button>',
     Object.fromEntries(Object.keys(skins).map(id=>[id,()=>skin(id)])))
   function skin(v){s.skin=v;settings();changed();tune()}
   $('#font').value=s.font
@@ -683,7 +693,7 @@ function tune(){
 }
 function focus(on){
   document.body.classList.toggle('focus',on);$('#exitFocus').hidden=!on
-  if(on){hideNotes();$('#findbar').hidden=true;editor.focus()}
+  if(on){chat.hide();$('#tour').hidden=true;hideNotes();$('#findbar').hidden=true;editor.focus()}
 }
 async function exportData(r,image=false){
   const vault=db
@@ -839,33 +849,36 @@ function storage(){
     },'清理')
   })
 }
-function guide(){
-  const backBtn='<div class="actions row">'+link('返回手册','help')+'</div>'
-  modal('使用手册','<div class="guide-list">'+
-    choice('spark','快速上手','建书、落笔、自动保存与导出长图 / TXT','novice')+
-    choice('shield','防丢与加密保护机制','AES-256 本地加密、自动备份与历史版本','security')+
-    choice('sync','多端私密同步指南','局域网、Tailscale 与分支合并','syncGuide')+
-    choice('book','高效写作：排版、角色与素材','一键缩进排版、角色快捷键与专注模式','advanced')+
-    '</div>',{
-    novice:()=>modal('快速上手','<div class="guide-body"><p>1. 点击目录上方或底部的「新建」创建书籍，会自动建好第一卷与第一章。</p><p>2. 在正文区输入即实时加密保存；右上角胶囊显示字数，点击可开启本次净增统计。</p><p>3. 写作完成后，点击顶部 TXT 或工具栏「导出与备份」即可生成 TXT 文档或排版长图。</p></div>'+
-      '<div class="sec-actions" style="margin-top:14px"><button type="button" data-act="create">'+icon('plus')+'<span>新建章节 / 书籍</span></button><button type="button" data-act="export">'+icon('export')+'<span>导出与备份</span></button></div>'+backBtn),
-    security:()=>modal('防丢与加密保护机制','<div class="guide-body"><p>1. 端到端本地加密：系统保管本机密钥，打开应用即可写作。换机或卸载前请导出加密备份。</p><p>2. 原子写入与双保险：每次保存先写临时文件并保留一份上一版本存档，意外断电或闪退也不易损坏。</p><p>3. 历史快照与回收站：排版前或持续写作时会自动保留最多 6 个历史快照，误删章节可在回收站随时恢复。</p></div>'+
-      '<div class="sec-actions" style="margin-top:14px"><button type="button" data-act="backup">'+icon('key')+'<span>导出加密备份</span></button><button type="button" data-act="trash">'+icon('trash')+'<span>查看回收站</span></button></div>'+backBtn),
-    syncGuide:()=>modal('多端私密同步指南','<div class="guide-body"><p>1. 电脑选择同一局域网或 Tailscale 私网，创建同步账号。</p><p>2. 手机点云朵扫码，输入同步密码。忘记时，在电脑点「忘记密码」并用 Windows Hello 验证重设。登录后自动绑定，启动时尝试同步。</p><p>3. 并行冲突不丢稿：若两端离线修改同一章，系统会同时保留两个版本并在顶部提示你对比、手动合并。</p></div>'+
-      '<div class="sec-actions" style="margin-top:14px"><button type="button" data-act="sync">'+icon('cloud')+'<span>前往私密同步</span></button></div>'+backBtn),
-    advanced:()=>modal('高效写作：排版、角色与素材','<div class="guide-body"><p>1. 一键排版：工具栏「一键排版」自动将段落首行缩进两格并空一行，不满意可立即撤销。</p><p>2. 角色与素材库：右侧抽屉支持添加角色与常用素材，点击即可一键插入正文；桌面端可自定义 Alt + 字母、数字或标点插入角色名。</p><p>3. 导入与快捷操作：支持 DOCX / DOC / TXT 批量导入并按“第 X 章”自动分章。'+(android?'按系统返回键可退出专注、收起抽屉或最小化。':'常用快捷键：Ctrl+N 新章 · Ctrl+F 查找 · Ctrl+S 保存 · Ctrl+Shift+F 排版 · F11 专注。')+'</p></div>'+
-      '<div class="sec-actions" style="margin-top:14px"><button type="button" data-act="people">'+icon('people')+'<span>打开角色库</span></button><button type="button" data-act="tune">'+icon('tune')+'<span>排版与主题设置</span></button></div>'+backBtn)
-  })
-}
+const folder=folderUI({$,esc,modal,close,submit,toast,attempt,android,invoke:(...args)=>chat.invoke(...args),vault:()=>db,apply:async next=>{
+ db.rows=next.rows;db.current=next.current;rows=primary(db.rows)
+ chat.hide();$('#tour').hidden=true;openChapter(current());await flush()
+}})
+const chat=createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast,attempt,android,current,names,kindName,folder,
+ available:()=>rows.filter(visible),prepare:()=>{if(innerWidth<=1100)hideNotes();document.body.classList.remove('drawer');$('#tour').hidden=true},
+ material:(a,done)=>{
+   const book=byId(a.book)
+   if(!visible(book)||book.kind!=='book')return toast('目标书籍已移除')
+   modal('存入《'+book.title+'》','<p>核对内容后再保存。素材将参与书库同步。</p><form>'+field('标题','proposalName',a.title,'text','required maxlength="100"')+
+     '<label for="proposal">素材正文</label><textarea id="proposal" required maxlength="4000">'+esc(a.text)+'</textarea>'+submit('保存到素材库')+'</form>',{},async()=>{
+     if(!visible(byId(a.book)))throw Error('目标书籍已移除')
+     const next={...db,rows:[...db.rows]}
+     insert(next,'material',$('#proposalName').value.trim(),a.book,$('#proposal').value)
+     if(new TextEncoder().encode(JSON.stringify(next)).length>maxBytes)throw Error('书库空间不足')
+     db.rows=next.rows;close();render();changed();await flush();done();toast('已存入素材库')
+   })
+ }
+})
+const {guide,tour,volume}=manualUI({$,modal,esc,close,link})
 
 const actions={
+  goChat:chat.show,goAssistant:()=>chat.openKind("assistant"),goRole:()=>chat.openKind("role"),folder:()=>folder(),chat:chat.toggle,aiSettings:chat.settings,
   begin:()=>setup('new'),expert:()=>setup('expert'),pair:()=>setup('pair'),boot,welcome,
   previous:async()=>{const raw=await api.read(true);if(raw)confirmBox('恢复上次存档','解锁成功后将替换当前存档，并关闭同步。仅在当前书库无法打开时使用。',()=>unlock(raw,true),'继续恢复');else toast('暂无上次存档')},
   restore:()=>{close();$('#restore').click()},dismiss:close,
   library:showShelf,leaveShelf:()=>shelf.hide(),panel:catalog,tools,filter,sort,fold,share,stats,hideNotes,addNote:()=>noteForm(),people:()=>showNotes(),materials:()=>showNotes('material'),notes:()=>$('#notes').hidden?showNotes():hideNotes(),
   copyTitle:()=>copy(title.value),copyBody:()=>copy(editor.value),
   themes:()=>modal('主题',themes(),Object.fromEntries(Object.keys(skins).map(id=>[id,()=>{db.settings.skin=id;settings();changed();close()}]))),
-  catalogMore:()=>modal('书库','<div class="menu">'+btn('plus','新建','create')+btn('import','导入文件','import')+btn('trash','回收站')+btn('help','使用手册','help')+'</div>'),
+  catalogMore:()=>modal('书库','<div class="menu">'+btn('plus','新建','create')+btn('import','导入文件','import')+btn('import','按目录导入','folder')+btn('trash','回收站')+btn('help','使用手册','help')+'</div>'),
   create:createMenu,newbook:()=>create('book'),import:()=>$('#upload').click(),
   export:()=>exportDialog(),format,undo,redo:()=>{editor.focus();document.execCommand('redo')},
   search:()=>{$('#findbar').hidden=false;$('#query').focus();$('#query').select()},
@@ -943,6 +956,7 @@ $('#query').oninput=()=>{lastMatch=-1;$('#matches').textContent=''}
 $('#query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)find(e.shiftKey?-1:1)}
 window.backAction=()=>{
   if(dlg.open)close()
+  else if(!$('#chat').hidden)chat.hide()
   else if(shelf.visible)shelf.back()
   else if(!$('#notes').hidden)hideNotes()
   else if(document.body.classList.contains('focus'))focus(false)
@@ -954,6 +968,7 @@ window.backAction=()=>{
 window.addEventListener('keydown',e=>{
   if(e.isComposing||dlg.open||!db)return
   if(e.key==='Escape'){window.backAction();return}
+  if(e.target.closest('#chat'))return
   if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='b'){e.preventDefault();shelf.visible?shelf.hide():showShelf();return}
   if(shelf.visible){shelf.key(e);return}
   if(e.key==='F11'){e.preventDefault();focus(!document.body.classList.contains('focus'));return}
@@ -984,7 +999,7 @@ $('#shade').onclick=()=>{hideNotes();document.body.classList.remove('drawer')}
 dlg.onclick=e=>{if(e.target===dlg)close()}
 document.addEventListener('touchstart',e=>{touch=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{
- if(!db||!touch||shelf.visible||document.body.classList.contains('focus'))return
+ if(!db||!touch||!$('#chat').hidden||shelf.visible||document.body.classList.contains('focus'))return
  const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY
  if(dlg.open){if(dlg.classList.contains('sheet')&&dy>85&&dlg.scrollTop===0)close();return}
  if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return
@@ -1016,7 +1031,7 @@ if(desktop){
     serial=task.catch(()=>{})
     return task.catch(()=>null)
   })
-  desktop.onClose(async()=>{try{pauseTime();await flush();return true}catch(e){error(e);return false}})
+  desktop.onClose(async()=>{try{pauseTime();await flush();await chat.flush();return true}catch(e){error(e);return false}})
   desktop.onLock(()=>{suspended=true;if(dlg.dataset.connect)close();window.pauseInk()})
   desktop.onResume(window.resumeInk)
 }

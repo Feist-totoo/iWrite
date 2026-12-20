@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod assets;
+mod assistant;
 mod crypto_key;
 mod hello;
 mod sync_server;
@@ -490,6 +491,7 @@ fn main() {
                                     raw.and_then(|r| vault::save_vault(r, recover))
                                         .map(|_| Value::Null)
                                 }
+                                "assistant" => assistant::invoke(&folder, &args),
                                 "localKey" => {
                                     let wrapped =
                                         args.first().and_then(|v| v.as_str()).unwrap_or("");

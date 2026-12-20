@@ -4,7 +4,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:; media-src 'self' blob:; connect-src 'none';object-src 'none';form-action 'none';base-uri 'none';frame-src 'none'">
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="shelf.css"><link rel="stylesheet" href="connect.css">
-<script type="module" src="app.mjs"></script></head>
+<script type="module" src="app.mjs"></script><link rel="stylesheet" href="assistant.css"></head>
 <body spellcheck="false">
 <header><div id="nav"></div><b class="brand">想要写作</b><button id="bookBar" type="button" data-act="library" title="打开书架" hidden></button><div id="path"></div><i class="space"></i><div id="quick"></div><div id="windows"></div></header>
 <section id="start"></section>
@@ -14,9 +14,9 @@
 <aside id="catalog" aria-label="目录">
 <div class="row shelf"><b id="shelfTitle">篇章</b><i class="space"></i><div id="new"></div></div>
 <input type="search" id="filter" placeholder="搜索书名、章节和正文" hidden><div id="tree"></div>
-<div id="foot"></div>
+<div id="manualVolume"></div><div id="foot"></div>
 </aside>
-<article>
+<article><div id="tour" hidden></div>
 <div id="meta"><button id="words" data-act="stats" title="写作统计"></button></div>
 <div id="findbar" hidden><input placeholder="查找本章" id="query"><span id="matches"></span><div id="findkeys"></div></div>
 <div id="warning" hidden></div>
@@ -36,7 +36,8 @@
 <input type="search" id="notequery" placeholder="搜索角色">
 <div id="items"></div>
 <div id="notefoot"></div>
-</aside></main>
+</aside><aside id="chat" aria-label="聊天" hidden></aside></main>
+<input type="file" id="directory" multiple webkitdirectory hidden>
 <button id="exitFocus" hidden title="退出专注"></button>
 <dialog><div id="dialog"></div></dialog>
 <div id="notice" role="status" hidden></div>

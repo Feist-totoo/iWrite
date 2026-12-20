@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),asse
 const {execFileSync}=require('node:child_process')
 async function run(){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'writing-zip-'))
- const app=await launchWebView2({localAppData:tmp})
+ const app=await launchWebView2({localAppData:tmp,exe:process.argv[2]})
  const p=app.page,dir=path.join(tmp,'YinmoWriter','Backups')
  const act=id=>p.locator('[data-act='+id+']:visible').first().click()
  p.setDefaultTimeout(6000)

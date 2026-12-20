@@ -94,8 +94,8 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
    for(const el of [...scene.children])if(!keep.has(el))el.remove()
    info.innerHTML='<div class="s-id">NO. '+String(b.number).padStart(3,'0')+'<i></i>'+stamp(b.at)+'</div>'+
      '<div class="s-name"><h2 title="'+esc(b.row.title)+'">'+esc(b.row.title)+'</h2>'+button('markBook',b.saved?'取消收藏':'收藏本书','sPin',true)+'</div>'+
-     '<div class="s-meta">'+b.volumes+' 卷　'+b.chapters+' 章　'+b.words.toLocaleString()+' 字</div>'+
-     '<div class="s-last">'+esc(b.last?.title||'还没有章节')+'</div>'+
+     '<details class="s-details"><summary>书籍详情</summary><div class="s-meta">'+b.volumes+' 卷　'+b.chapters+' 章　'+b.words.toLocaleString()+' 字</div>'+
+     '<div class="s-last">'+esc(b.last?.title||'还没有章节')+'</div></details>'+
      '<div class="s-open"><button data-act="sOpen"><span>'+(b.last?'继续写作':'新建分卷')+'</span>'+icon('go')+'</button>'+button('dots','书籍管理','sManage',true)+'</div>'
    $('[data-act=sPin]').setAttribute('aria-pressed',b.saved)
  }
