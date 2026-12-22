@@ -1,7 +1,7 @@
 {
   "name": "yinmo-writer",
   "productName": "想要写作",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
@@ -10,6 +10,8 @@
     "test": "node --test tests/*.test.mjs",
     "hello": "tools\\hello-build.cmd",
     "pack": "node tools/package.cjs",
+    "pack:windows": "node tools/package.cjs --versioned && python tools/archive.py --versioned && powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/installer/build.ps1",
+    "test:installer": "node tools/installer/check.cjs",
     "pack:electron": "npm run hello && node tools/package-electron.cjs"
   },
   "devDependencies": {

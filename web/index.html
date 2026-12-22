@@ -4,16 +4,18 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:; media-src 'self' blob:; connect-src 'none';object-src 'none';form-action 'none';base-uri 'none';frame-src 'none'">
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="shelf.css"><link rel="stylesheet" href="connect.css">
-<script type="module" src="app.mjs"></script><link rel="stylesheet" href="assistant.css"></head>
+<script type="module" src="app.mjs"></script><link rel="stylesheet" href="assistant.css">
+<link rel="stylesheet" href="browse.css"></head>
 <body spellcheck="false">
 <header><div id="nav"></div><b class="brand">想要写作</b><button id="bookBar" type="button" data-act="library" title="打开书架" hidden></button><div id="path"></div><i class="space"></i><div id="quick"></div><div id="windows"></div></header>
 <section id="start"></section>
 <section id="library" hidden tabindex="-1" aria-label="书架"></section>
+<section id="switcher" hidden tabindex="-1" aria-label="切换书籍"></section>
 <main hidden>
 <div id="shade"></div>
 <aside id="catalog" aria-label="目录">
-<div class="row shelf"><b id="shelfTitle">篇章</b><i class="space"></i><div id="new"></div></div>
-<input type="search" id="filter" placeholder="搜索书名、章节和正文" hidden><div id="tree"></div>
+<div class="row shelf"><div class="catalog-caption"><b id="shelfTitle">篇章</b><div id="currentBook"></div></div><i class="space"></i><div id="new"></div></div>
+<input type="search" id="filter" placeholder="搜索本书卷名、章名、简介和正文" hidden><div id="tree"></div>
 <div id="manualVolume"></div><div id="foot"></div>
 </aside>
 <article><div id="tour" hidden></div>
@@ -25,6 +27,7 @@
 <textarea rows="1" id="title" maxlength="160" placeholder="章节标题" aria-label="章节标题" autocomplete="off"></textarea>
 <textarea id="body" aria-label="正文" placeholder="写下第一句…" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
 </div>
+<div id="scrollRail" hidden role="scrollbar" tabindex="0" aria-label="正文滚动条" aria-orientation="vertical" aria-controls="body" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="scrollThumb"></div><output id="scrollPercent"></output></div>
 <div id="empty" hidden></div>
 </section>
 <div id="fab"></div>

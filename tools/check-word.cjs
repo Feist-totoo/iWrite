@@ -16,7 +16,8 @@ async function main(){
         if(name==='app.mjs')body=body.replace("throw Error('请在 Windows 或 Android 应用内打开书库')","return {secret:window.testKey,wrapped:'fixture'}")
         return r.fulfill({body,contentType:'text/javascript'})
       }
-      if(url==='https://local.test/style.css'||url==='https://local.test/shelf.css'||url==='https://local.test/assistant.css'||url==='https://local.test/connect.css')return r.fulfill({path:'web/'+url.split('/').pop(),contentType:'text/css'})
+      if(/^https:\/\/local.test\/(style|shelf|assistant|connect|browse)\.css$/.test(url))return r.fulfill({path:'web/'+url.split('/').pop(),contentType:'text/css'})
+      if(url==='https://local.test/covers.webp')return r.fulfill({path:'web/covers.webp',contentType:'image/webp'})
       if(/^https:\/\/local.test\/(mark|land)\.svg$/.test(url))return r.fulfill({path:path.join('web',url.split('/').pop()),contentType:'image/svg+xml'})
       return r.abort()
     })
@@ -55,9 +56,8 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
     await page.waitForSelector('#newtitle')
     await page.uncheck('#auto');await page.fill('#newtitle','sample');await page.click('dialog button.submit')
     await page.waitForFunction(()=>document.querySelectorAll('.chapter').length>0&&document.querySelector('#saved').innerText.includes('已加密'))
-    await page.reload();await page.waitForSelector('.book')
-    assert.equal(await page.locator('.chapter').count(),0)
-    await page.click('.book button:first-child');await page.waitForSelector('.chapter')
+    await page.reload();await page.waitForSelector('#tree .chapter')
+    assert.equal(await page.locator('#tree .chapter').count(),files.length)
     const verify=await page.evaluate(async pass=>{
        const {unpack,count}=await import('/core.mjs')
        const {vault}=await unpack(pass,localStorage.getItem('library'))

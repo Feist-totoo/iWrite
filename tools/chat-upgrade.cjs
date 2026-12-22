@@ -13,8 +13,8 @@ async function upgrade(){
      }else{
        await p.waitForSelector('#body')
        assert.equal(await p.inputValue('#body'),i===1?'旧版测试文稿':'旧版测试文稿更新')
-       assert.equal(await p.locator('.chapter').count(),0)
-       assert.equal(await p.locator('.book').count(),1)
+       assert.equal(await p.locator('#tree .chapter').count(),1)
+       assert.equal(await p.innerText('#currentBook'),'迁移验证')
      }
      if(i<2){
        await p.fill('#body',i===0?'旧版测试文稿':'旧版测试文稿更新')

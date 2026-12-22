@@ -31,7 +31,7 @@ function pack() {
     throw new Error(`Expected built binary not found: ${builtExe}`)
   }
 
-  const dest = path.join(root, 'dist', 'Writing')
+  const dest = path.join(root, 'dist', process.argv.includes('--versioned') ? 'Writing-' + require('../package.json').version : 'Writing')
   fs.mkdirSync(dest, { recursive: true })
 
   const outExe = path.join(dest, '想要写作.exe')

@@ -92,8 +92,8 @@ public class MainActivity extends Activity {
                 String url=request.getUrl().toString();
                 if(url.startsWith(origin)){
                     String path=url.substring(origin.length());
-                    if(path.matches("[a-zA-Z0-9_-]+\\.(html|mjs|css|svg|png)")){
-                        String mime=path.endsWith("mjs")?"text/javascript":path.endsWith("svg")?"image/svg+xml":path.endsWith("png")?"image/png":path.endsWith("css")?"text/css":"text/html";
+                    if(path.matches("[a-zA-Z0-9_-]+\\.(html|mjs|css|svg|png|webp)")){
+                        String mime=path.endsWith("mjs")?"text/javascript":path.endsWith("svg")?"image/svg+xml":path.endsWith("png")?"image/png":path.endsWith("webp")?"image/webp":path.endsWith("css")?"text/css":"text/html";
                         try{return new WebResourceResponse(mime,"UTF-8",getAssets().open(path));}catch(IOException ignored){}
                     }
                 }

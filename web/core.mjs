@@ -69,6 +69,7 @@ export function insert(db,kind,title,parent=null,text=''){
   const id=uid()
   const row={id,kind,title,parent,text,history:[],at:Date.now(),rev:uid(),v:{[db.device]:1},gone:false,
     order:1+db.rows.reduce((n,r)=>r.parent===parent?Math.max(n,r.order):n,0)}
+  if(kind==='book')row.cover=(row.order-1)%9
   db.rows.push(row)
   return row
 }
@@ -102,6 +103,8 @@ export function validate(rows){
   for(const r of rows){
     if(!r||!isId(r.id)||!isId(r.rev)||!['book','volume','chapter','person','material'].includes(r.kind)||
       (r.shortcut!=null&&(typeof r.shortcut!=='string'||r.shortcut.length>32))||
+      (r.intro!=null&&(typeof r.intro!=='string'||r.intro.length>4000))||
+      (r.cover!=null&&(!Number.isInteger(r.cover)||r.cover<0||r.cover>8))||
       typeof r.text!=='string'||typeof r.title!=='string'||typeof r.gone!=='boolean'||!Number.isFinite(r.order)||!Number.isFinite(r.at)||
       !Array.isArray(r.history)||r.history.some(h=>typeof h.text!=='string'||typeof h.title!=='string'||!Number.isFinite(h.at))||
       !r.v||!Object.keys(r.v).length||Object.entries(r.v).some(([k,n])=>!isId(k)||!Number.isSafeInteger(n)||n<1))fail()

@@ -39,7 +39,7 @@ async function main(){
    }
    if(task==='drag'){
      await act('panel');await wait(380)
-     const {x,y,bottom}=await run('(()=>{const r=document.querySelector(".book [data-ref]").getBoundingClientRect();return {x:r.left+70,y:r.top+r.height/2,bottom:innerHeight-64}})()')
+     const {x,y,bottom}=await run('(()=>{const r=document.querySelector("#currentBook [data-ref]").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,bottom:innerHeight-64}})()')
      const move=(type,y)=>send("Input.dispatchTouchEvent",{type,touchPoints:y?[{x,y}]:[]})
      await move('touchStart',y);await wait(650)
      await until('!!document.querySelector("#dropZone")')

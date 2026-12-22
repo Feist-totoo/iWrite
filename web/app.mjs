@@ -8,11 +8,14 @@ import {phoneSync,receive} from './sync.mjs'
 import {extract,split} from './import.mjs'
 import {createConnectionUI} from './connect.mjs'
 import {makeShelf} from './shelf.mjs'
+import {makeBrowser,coverOptions} from './browse.mjs'
+import {makeScrollRail} from './scroll.mjs'
 import {poster,draftArchive} from './export.mjs'
 
 const $=s=>document.querySelector(s)
 const android=window.AndroidInk, desktop=window.desktop
 const editor=$('#body'),title=$('#title'),dlg=$('dialog')
+const refreshRail=makeScrollRail(editor,$('#scrollRail'))
 const narrow=()=>matchMedia('(max-width:760px)').matches
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const now=()=>new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
@@ -237,18 +240,31 @@ const shelf=makeShelf($('#library'),{
   db:()=>db,rows:()=>rows,open:openChapter,create,menu,
   focusEditor:()=>{words();if(current()&&!android)editor.focus({preventScroll:true})}
 })
-function showShelf(){
+const browser=makeBrowser($('#switcher'),{
+  rows:()=>rows,db:()=>db,esc,rowCount,open:openChapter,create,manage:menu,home:showShelf,changed
+})
+function leaveDesk(){
   close();chat.hide();hideNotes();focus(false);remember();pauseTime()
   document.body.classList.remove('drawer')
-  $('#findbar').hidden=true
-  shelf.show()
+  $('#findbar').hidden=true;$('#tour').hidden=true
+}
+function showShelf(id){
+  leaveDesk()
+  browser.hide()
+  shelf.show(false,id)
+}
+function switchBooks(){
+  const id=shelf.visible?shelf.selected:bookId()
+  leaveDesk()
+  shelf.hide(false)
+  browser.show(id)
 }
 function enter(vault,k){
   db=vault;keys=k;initialRaw=null;dirty=persisted=0;recentIds=[]
   document.body.classList.add('in-editor')
   $('#start').replaceChildren();$('#start').hidden=true;$('main').hidden=false
   session=new WritingSession(db);checkpoint=0;chat.init(k);volume()
-  $('#nav').innerHTML=compact('bars','目录','panel')+btn('library','书架','library',true,'shelf-entry')+compact('back','返回编辑器','leaveShelf','shelf-back')
+  $('#nav').innerHTML=compact('back','返回切书页','switchBooks')+compact('bars','目录','panel')+btn('library','书架','library',true,'shelf-entry')+compact('pen','返回编辑器','leaveShelf','shelf-back')
   $('#new').innerHTML=compact('search','搜索','filter')+compact('sort','排序')+compact('fold','折叠或展开')+compact('dots','更多','catalogMore')
   $('#foot').innerHTML=btn('library','书架','library',true,'foot-shelf')+btn('import','导入','import')+space+compact('trash','回收站')+compact('help','使用指南')+compact('plus','新建','create')
   $('#fab').innerHTML=compact('plus','新建章节','create')
@@ -256,7 +272,8 @@ function enter(vault,k){
   $('#findkeys').innerHTML=compact('up','上一处','before')+compact('down','下一处','after')+compact('close','关闭查找','endFind')
   $('#exitFocus').innerHTML=icon('focus')
   render();status()
-  if(db.settings.shelfOpen)shelf.show(true)
+  if(db.settings.switchOpen)browser.show(db.settings.switchSelected)
+  else if(db.settings.shelfOpen)shelf.show(true)
   if(db.sync)attempt(()=>automatic(null,false,true))
   autoTimer=setInterval(()=>attempt(automatic),30000)
 }
@@ -276,6 +293,7 @@ function settings(){
   root.style.setProperty('--width',s.width+'px')
   root.style.setProperty('--font',s.font==='song'?'var(--serif)':'var(--sans)')
   root.style.setProperty('--spacing',s.spacing)
+  refreshRail()
 }
 
 let session,section='person',sortMode='order',checkpoint=0
@@ -294,26 +312,38 @@ function rowCount(row){
  totals.set(row,{rev:row.rev,n})
  return n
 }
-const seenBooks=new Set()
+let catalogBook
 function tree(){
- for(const r of rows)if(r.kind==='book'&&!seenBooks.has(r.id)){coll.add(r.id);seenBooks.add(r.id)}
+ const id=bookId(),book=byId(id)
+ if(catalogBook!==id){
+   catalogBook=id
+   $('#filter').value='';$('#filter').hidden=true;$('#tree').scrollTop=0
+ }
+ $('#currentBook').innerHTML=book?'<button data-ref="'+id+'" data-kind="book" data-act="menu-'+id+'" title="书籍管理"><span>'+esc(book.title)+'</span>'+icon('more')+'</button>':''
  const q=$('#filter').value.trim().toLowerCase()
- const chapters=rows.filter(r=>r.kind==='chapter'&&visible(r))
- $('#shelfTitle').textContent='篇章 ('+chapters.length+')'
- const match=r=>!q||(names(r)+' '+r.text).toLowerCase().includes(q)
- function leaf(r){
-   const ch=r.kind==='chapter',kids=ch?[]:children(rows,r.id),closed=!q&&coll.has(r.id)
-   if(ch&&!match(r))return ''
-   if(sortMode==='time')kids.sort((a,b)=>b.at-a.at)
-   if(sortMode==='name')kids.sort((a,b)=>a.title.localeCompare(b.title,'zh',{numeric:true}))
-   const inner=closed?'':kids.map(leaf).join('')
-   if(q&&!inner&&!match(r))return ''
+ const volumes=book?children(rows,id):[]
+ const parts=new Map(volumes.map(v=>[v.id,[]]))
+ let total=0
+ for(const r of rows)if(!r.gone&&r.kind==='chapter'&&parts.has(r.parent)){parts.get(r.parent).push(r);total++}
+ $('#shelfTitle').textContent='篇章 ('+total+')'
+ const match=r=>!q||[r.title,r.intro,r.text].some(s=>s?.toLowerCase().includes(q))
+ function sorted(items){
+   if(sortMode==='time')items.sort((a,b)=>b.at-a.at)
+   if(sortMode==='name')items.sort((a,b)=>a.title.localeCompare(b.title,'zh',{numeric:true}))
+   return items
+ }
+ function leaf(r,include=false){
+   const ch=r.kind==='chapter',kids=ch?[]:parts.get(r.id),closed=!q&&coll.has(r.id)
+   const matched=include||match(r)
+   const inner=closed?'':sorted(kids).map(item=>leaf(item,matched)).join('')
+   if(!inner&&!matched)return ''
    const date=new Date(r.at),pad=n=>String(n).padStart(2,'0')
    const meta='更新于 '+pad(date.getMonth()+1)+'-'+pad(date.getDate())+' '+pad(date.getHours())+':'+pad(date.getMinutes())+'，'+rowCount(r)+' 字'
-   const excerpt=ch?'<small>'+esc(r.text.trim().slice(0,110).replace(/\s+/g,' '))+'</small><small>'+meta+'</small>':''
+   const snippet=(r.intro||r.text).trimStart().slice(0,110).replace(/\s+/g,' ')
+   const excerpt=(snippet?'<small>'+esc(snippet)+'</small>':'')+(ch?'<small>'+meta+'</small>':'')
    return '<div class="entry '+r.kind+(r.id===db.current?' active':'')+'"><button data-ref="'+r.id+'" data-kind="'+r.kind+'" data-act="pick-'+r.id+'">'+(ch?'':icon(closed?'right':'down'))+'<span><b>'+esc(r.title)+(r.kind==='volume'?' ('+kids.length+')':'')+'</b>'+excerpt+'</span></button>'+(r.kind==='volume'?compact('listplus','新建章节','into-'+r.id):'')+compact('more','管理','menu-'+r.id,'opts')+'</div>'+inner
  }
- $('#tree').innerHTML=children(rows,null).map(leaf).join('')||'<p class="muted">'+(q?'未找到匹配章节':'暂无书籍')+'</p>'
+ $('#tree').innerHTML=sorted(volumes).map(v=>leaf(v)).join('')||'<p class="muted">'+(q?'本书中没有匹配项':'暂无分卷')+'</p>'
  chat.bindCards()
 }
 function catalog(){
@@ -332,9 +362,9 @@ function sort(){
  modal('目录排序',Object.entries(items).map(([k,v])=>btn(k===sortMode?'check':'sort',v,k)).join('<br>'),Object.fromEntries(Object.keys(items).map(k=>[k,()=>{sortMode=k;tree();close()}])))
 }
 function fold(){
- const groups=rows.filter(r=>['book','volume'].includes(r.kind))
- const collapse=groups.some(r=>r.kind==='book'&&!coll.has(r.id))
- coll.clear();if(collapse)groups.forEach(r=>coll.add(r.id))
+ const groups=children(rows,bookId())
+ const collapse=groups.some(r=>!coll.has(r.id))
+ for(const r of groups)collapse?coll.add(r.id):coll.delete(r.id)
  $('#filter').value='';tree()
 }
 function tools(){
@@ -459,16 +489,19 @@ function noteAction(action,r){
  render();changed()
 }
 function remember(){
-  if(editor.dataset.cid)positions.set(editor.dataset.cid,[editor.selectionStart,editor.scrollTop])
+  if(editor.dataset.cid&&editor.clientHeight)positions.set(editor.dataset.cid,[editor.selectionStart,editor.scrollTop])
 }
-function render(){
+function render(restorePosition=false){
   settings()
   rows=primary(db.rows)
   let c=current()
   if(!visible(c)||c.kind!=='chapter'){
-    c=rows.find(r=>r.kind==='chapter'&&visible(r));db.current=c?.id||null
+    const live=r=>r.kind==='chapter'&&visible(r)
+    const volumes=new Set(catalogBook?children(rows,catalogBook).map(r=>r.id):[])
+    c=rows.find(r=>volumes.has(r.parent)&&live(r))||rows.find(live)
+    db.current=c?.id||null
   }
-  shelf.refresh();quick();tree();noteList();tick();$('#fab').hidden=!c;$('#meta').hidden=!c
+  shelf.refresh();browser.refresh();quick();tree();noteList();tick();$('#fab').hidden=!c;$('#meta').hidden=!c
   const b=c?byId(bookId()):null
   if(b)(db.settings.lastChapter??={})[b.id]=c.id
   const bar=$('#bookBar')
@@ -488,14 +521,17 @@ function render(){
   $('#path').textContent=names(c)
   if(editor.dataset.cid!==c.id||editor.value!==c.text){
     remember()
+    restorePosition=true
     editor.dataset.cid=c.id;editor.value=c.text
-    const [pos,top]=positions.get(c.id)||[0,0]
-    editor.setSelectionRange(pos,pos);editor.scrollTop=top;undoLayout=null
+    const [pos]=positions.get(c.id)||[0]
+    editor.setSelectionRange(pos,pos);undoLayout=null
   }
   if(title.value!==c.title)title.value=c.title
   words()
+  if(restorePosition&&editor.clientHeight)editor.scrollTop=positions.get(c.id)?.[1]||0
 }
 function words(){
+  refreshRail()
   if(!db||!current())return
   tick()
   const text=editor.value, selected=editor.selectionEnd-editor.selectionStart
@@ -507,13 +543,15 @@ function openChapter(r){
   const prev=editor.dataset.cid||db?.current
   if(prev&&prev!==r.id)recentIds=[prev,...recentIds.filter(id=>id!==prev&&id!==r.id)].slice(0,6)
   remember()
+  browser.hide()
   shelf.hide(false)
   db.current=r.id
-  for(const a of byKey(r)){coll.delete(a.id);if(a.kind==='book')seenBooks.add(a.id)}
+  coll.delete(r.parent)
   document.body.classList.remove('drawer')
   if(dlg.open)close()
   $('#findbar').hidden=true;$('#query').value='';lastMatch=-1
-  render();changed();editor.focus();$('#tree .active')?.scrollIntoView({block:'nearest'})
+  $('#filter').value=''
+  render(true);changed();editor.focus({preventScroll:true});$('#tree .active')?.scrollIntoView({block:'nearest'})
 }
 function pick(r){
   if(r.kind==='chapter')openChapter(r)
@@ -522,13 +560,19 @@ function pick(r){
 function create(kind,parent){
   const siblings=children(rows,parent||null)
   const label=kindName[kind],def=kind==='book'?'':('第'+(siblings.length+1)+(kind==='volume'?'卷':'章'))
-  modal('新建'+label,'<form>'+(parent?'<p>'+esc(names(byId(parent)))+'</p>':'')+field(label+'名称','name',def,'text','maxlength="120" required')+submit('创建')+'</form>',{},()=>{
+  modal('新建'+label,'<form>'+(parent?'<p>'+esc(names(byId(parent)))+'</p>':'')+field(label+'名称','name',def,'text','maxlength="120" required')+introField()+submit('创建')+'</form>',{},()=>{
     const name=$('#name').value.trim()
     if(!name)throw Error('请填写名称')
+    const intro=$('#intro').value.trim()
     close()
-    if(kind==='book')addBook(db,name)
+    if(kind==='book'){
+      const volume=addBook(db,name)
+      const book=db.rows.find(r=>r.id===volume.parent)
+      if(intro)book.intro=intro
+    }
     else{
       let c=insert(db,kind,name,parent)
+      if(intro)c.intro=intro
       if(kind==='volume')c=insert(db,'chapter','第一章',c.id)
       db.current=c.id
     }
@@ -541,6 +585,25 @@ function createMenu(){
   const [,v,b]=byKey(c)
   modal('新建',choice('chapter','新章节',v.title,'addCh')+choice('volume','新分卷',b.title,'addVol')+choice('book','新书籍','同时创建第一卷和第一章','newbook'),{
     addCh:()=>create('chapter',v.id),addVol:()=>create('volume',b.id)
+  })
+}
+function introField(value='',id='intro'){
+  return '<label for="'+id+'">简介</label><textarea class="intro-text" id="'+id+'" maxlength="4000" rows="3" placeholder="选填，不计入正文字数">'+esc(value)+'</textarea>'
+}
+function introDialog(r){
+  const isBook=r.kind==='book'
+  const cover=isBook?(r.cover??(children(rows,null).indexOf(r)%9)):null
+  modal(kindName[r.kind]+'简介','<p>'+esc(names(r))+'</p><form>'+introField(r.intro)+
+    (isBook?coverOptions(cover):'')+submit('保存')+'</form>',{},async()=>{
+    const intro=$('#intro').value.trim()
+    const changes={intro}
+    if(isBook)changes.cover=Number(dlg.querySelector('[name=cover]:checked').value)
+    if(intro===(r.intro||'')&&(!isBook||changes.cover===r.cover))return close()
+    const next={...db,rows:db.rows.map(item=>item===r?structuredClone(r):item)}
+    edit(next,next.rows[db.rows.indexOf(r)],changes)
+    if(new TextEncoder().encode(JSON.stringify(next)).length>maxBytes)throw Error('书库空间不足，请先整理空间')
+    db.rows=next.rows;db.device=next.device
+    close();changed();render();await flush();toast('已保存')
   })
 }
 function rename(r){
@@ -559,12 +622,13 @@ function menu(r){
     sorted.forEach((it,i)=>{if(it.order!==i+1)edit(db,it,{order:i+1})})
     close();changed();render()
   }
-  modal(kindName[r.kind]+'管理','<p>'+esc(r.title)+'</p><div class="menu">'+
+  modal(kindName[r.kind]+'管理','<p>'+esc(r.title)+'</p>'+(r.intro?'<div class="intro-preview">'+esc(r.intro)+'</div>':'')+'<div class="menu">'+
+    btn('chapter',(r.intro?'编辑':'添加')+'简介','editIntro')+
     (next?btn('plus','新建'+kindName[next],'add'):'')+btn('pen','重命名','rename')+
     (r.parent?btn('volume',next?'移动到其他书籍':'移动到其他分卷','transfer'):'')+
     (idx>0?btn('up','上移','up'):'')+(idx<sib.length-1?btn('down','下移','down'):'')+
     btn('export','导出 TXT','txt')+btn('trash','移至回收站','remove',true,'danger')+'</div>',{
-      add:()=>create(next,r.id),rename:()=>rename(r),up:()=>move(-1),down:()=>move(1),txt:()=>exportDialog(r),
+      editIntro:()=>introDialog(r),add:()=>create(next,r.id),rename:()=>rename(r),up:()=>move(-1),down:()=>move(1),txt:()=>exportDialog(r),
       transfer:()=>{
         const items=rows.filter(x=>x.kind===byId(r.parent).kind&&visible(x)&&x.id!==r.parent)
         if(!items.length)return toast('请先创建其他'+(next?'书籍':'分卷'))
@@ -601,6 +665,7 @@ function conflicts(){
  if(!pending.length){close();return}
  const list=pending[0],first=list[0]
  const editable=['chapter','person','material'].includes(first.kind)
+ const hasIntro=['chapter','book','volume'].includes(first.kind)&&list.some(r=>r.intro)
  const check=()=>{
    const live=db.rows.filter(r=>r.id===first.id)
    if(live.length!==list.length||live.some(r=>!list.includes(r)))throw Error('分支已更新，请复制草稿后重新打开对比')
@@ -609,18 +674,23 @@ function conflicts(){
  const previews=list.map((r,i)=>{
    actions['take'+i]=()=>{
      check()
-     if(editable)for(const other of list)if(r!==other&&(other.text!==r.text||other.title!==r.title))
-       insert(db,r.kind,other.title+'（分支副本）',other.parent,other.text)
+     if(editable)for(const other of list)if(r!==other&&(other.text!==r.text||other.title!==r.title||other.intro!==r.intro)){
+       const copy=insert(db,r.kind,other.title+'（分支副本）',other.parent,other.text)
+       if(other.intro)copy.intro=other.intro
+     }
      edit(db,r,{},false,true);changed();render();conflicts()
    }
    actions['append'+i]=()=>{
      const area=$('#mergedText'),text=r.text
      area.setRangeText(text,area.selectionStart,area.selectionEnd,'end');area.focus()
    }
+   actions['useIntro'+i]=()=>{$('#mergedIntro').value=r.intro||''}
    return '<details '+(i===0?'open':'')+'><summary>分支 '+(i+1)+' · '+esc(r.title)+(r.gone?'（已删除）':'')+'</summary><p>'+esc(names(r))+' · '+date(r.at)+'</p>'+
+     (hasIntro?'<div class="intro-preview">'+esc(r.intro||'暂无简介')+'</div>'+link('采用此简介','useIntro'+i):'')+
      (r.text?'<div class="preview">'+esc(r.text)+'</div>':'')+link('保留此版','take'+i)+(editable?link('插入到合稿','append'+i):'')+'</details>'
  }).join('')
  const form='<form>'+field('合稿标题','mergedName',first.title,'text','required maxlength="160"')+
+   (hasIntro?introField(first.intro,'mergedIntro'):'')+
    (editable?'<label>合稿正文</label><textarea id="mergedText" rows="8">'+esc(first.text)+'</textarea>':'')+
    submit('确认合并分支')+'</form>'
  modal('分支合并 · 剩余 '+pending.length+' 项','<p>可稍后再处理。保留单版会将其他不同正文另存副本。手动合并会把原文收入历史。</p>'+previews+form,actions,async()=>{
@@ -630,7 +700,8 @@ function conflicts(){
    const text=editable?$('#mergedText').value:first.text
    const history=[...list.map(({at,title,text})=>({at,title,text})),...first.history].slice(0,Math.max(6,list.length))
    const next={...db,rows:db.rows.map(r=>r.id===first.id?structuredClone(r):r)}
-   edit(next,next.rows.find(r=>r.id===first.id),{title,text,history,gone:false},false,true)
+   const intro=hasIntro?{intro:$('#mergedIntro').value.trim()}:{}
+   edit(next,next.rows.find(r=>r.id===first.id),{title,text,history,gone:false,...intro},false,true)
    if(new TextEncoder().encode(JSON.stringify(next)).length>maxBytes)throw Error('合稿超过书库容量，请先整理空间')
    db.rows=next.rows;changed();render();await flush();conflicts()
  })
@@ -875,7 +946,7 @@ const actions={
   begin:()=>setup('new'),expert:()=>setup('expert'),pair:()=>setup('pair'),boot,welcome,
   previous:async()=>{const raw=await api.read(true);if(raw)confirmBox('恢复上次存档','解锁成功后将替换当前存档，并关闭同步。仅在当前书库无法打开时使用。',()=>unlock(raw,true),'继续恢复');else toast('暂无上次存档')},
   restore:()=>{close();$('#restore').click()},dismiss:close,
-  library:showShelf,leaveShelf:()=>shelf.hide(),panel:catalog,tools,filter,sort,fold,share,stats,hideNotes,addNote:()=>noteForm(),people:()=>showNotes(),materials:()=>showNotes('material'),notes:()=>$('#notes').hidden?showNotes():hideNotes(),
+  library:showShelf,switchBooks,leaveShelf:()=>shelf.hide(),panel:catalog,tools,filter,sort,fold,share,stats,hideNotes,addNote:()=>noteForm(),people:()=>showNotes(),materials:()=>showNotes('material'),notes:()=>$('#notes').hidden?showNotes():hideNotes(),
   copyTitle:()=>copy(title.value),copyBody:()=>copy(editor.value),
   themes:()=>modal('主题',themes(),Object.fromEntries(Object.keys(skins).map(id=>[id,()=>{db.settings.skin=id;settings();changed();close()}]))),
   catalogMore:()=>modal('书库','<div class="menu">'+btn('plus','新建','create')+btn('import','导入文件','import')+btn('import','按目录导入','folder')+btn('trash','回收站')+btn('help','使用手册','help')+'</div>'),
@@ -909,6 +980,7 @@ document.addEventListener('click',e=>{
     const [op,key]=id.split('-')
     if(['editNote','put','delNote','raise','lower'].includes(op))return noteAction(op,byId(key))
     if(op==='into')return create('chapter',key)
+    if(op==='intro')return introDialog(byId(key))
     if(id.startsWith('pick-'))return pick(byId(id.slice(5)))
     if(id.startsWith('menu-'))return menu(byId(id.slice(5)))
     const action=activeAction[id]||actions[id]
@@ -957,19 +1029,22 @@ $('#query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)find(e.shiftKey?-1:
 window.backAction=()=>{
   if(dlg.open)close()
   else if(!$('#chat').hidden)chat.hide()
-  else if(shelf.visible)shelf.back()
+  else if(browser.visible)browser.back()
+  else if(shelf.visible)shelf.back(android?()=>attempt(async()=>{await flush();android.minimize()}):undefined)
   else if(!$('#notes').hidden)hideNotes()
   else if(document.body.classList.contains('focus'))focus(false)
   else if(document.body.classList.contains('drawer'))document.body.classList.remove('drawer')
   else if(!$('#findbar').hidden)actions.endFind()
   else if(!db&&$('#bookname'))welcome()
+  else if(db)switchBooks()
   else if(android)attempt(async()=>{await flush();android.minimize()})
 }
 window.addEventListener('keydown',e=>{
   if(e.isComposing||dlg.open||!db)return
-  if(e.key==='Escape'){window.backAction();return}
+  if(e.key==='Escape'){e.preventDefault();window.backAction();return}
   if(e.target.closest('#chat'))return
   if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='b'){e.preventDefault();shelf.visible?shelf.hide():showShelf();return}
+  if(browser.visible){browser.key(e);return}
   if(shelf.visible){shelf.key(e);return}
   if(e.key==='F11'){e.preventDefault();focus(!document.body.classList.contains('focus'));return}
   if(e.target===editor&&(e.ctrlKey||e.altKey)){
@@ -997,9 +1072,9 @@ $('#notequery').oninput=noteList
 $('#filter').oninput=tree
 $('#shade').onclick=()=>{hideNotes();document.body.classList.remove('drawer')}
 dlg.onclick=e=>{if(e.target===dlg)close()}
-document.addEventListener('touchstart',e=>{touch=e.touches[0]},{passive:true})
+document.addEventListener('touchstart',e=>{touch=e.target.closest('#scrollRail,#switcher,#library')?null:e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{
- if(!db||!touch||!$('#chat').hidden||shelf.visible||document.body.classList.contains('focus'))return
+ if(!db||!touch||!$('#chat').hidden||shelf.visible||browser.visible||document.body.classList.contains('focus'))return
  const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY
  if(dlg.open){if(dlg.classList.contains('sheet')&&dy>85&&dlg.scrollTop===0)close();return}
  if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return

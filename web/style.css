@@ -682,7 +682,7 @@ article {
   letter-spacing: .035em;
   caret-color: var(--accent);
   overflow-wrap: anywhere;
-  scrollbar-width: none;
+  scrollbar-width: thin;
 }
 
 #empty {

@@ -2,20 +2,23 @@
 
 Windows 和 Android 上的个人写作工具。按书、卷、章整理长篇和同人文，离线写作，局域网同步。DeepSeek 按需开启。
 
-[下载 v1.7.0](https://github.com/Feist-totoo/iWrite/releases/tag/v1.7.0) · [观看功能演示](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.0/iWrite-v1.7.0-Demo.mp4) · [使用手册](docs/guide.md) · [构建与测试](BUILD.md)
+[下载 v1.7.1](https://github.com/Feist-totoo/iWrite/releases/tag/v1.7.1) · [使用手册](docs/guide.md) · [构建与测试](BUILD.md)
 
-[![想要写作的 Windows 编辑器与 Android 续写界面](docs/preview.jpg)](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.0/iWrite-v1.7.0-Demo.mp4)
-
-演示中的同步使用本机双实例桥接，手机为 Android 界面模拟。AI 读稿工具实际执行，模型回复为示例。
+![想要写作的 Windows 编辑器与 Android 续写界面](docs/preview.jpg)
 
 ## 开始写作
 
 | 平台 | 安装 |
 | --- | --- |
-| [Windows 10 / 11 x64](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.0/iWrite-v1.7.0-Windows-x64.zip) | 退出旧版，解压 ZIP 后运行「想要写作.exe」。需要 WebView2 Runtime。 |
-| [Android 9 及以上](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.0/iWrite-v1.7.0-Android.apk) | 下载 APK 安装。旧版可直接覆盖升级，请保留原应用和数据。 |
+| [Windows 10 / 11 x64 · EXE 安装版](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.1/iWrite-v1.7.1-Windows-x64-Setup.exe) | 退出旧版，按向导安装。缺少 WebView2 时会提示联网安装。 |
+| [Windows 10 / 11 x64 · ZIP 便携版](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.1/iWrite-v1.7.1-Windows-x64.zip) | 解压后运行 `Writing/想要写作.exe`。需要系统 WebView2 运行时。 |
+| [Android 9 及以上 · APK](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.1/iWrite-v1.7.1-Android.apk) | 直接覆盖安装。请保留原应用和数据。 |
+
+Windows 两个版本共用当前用户的书库，任选其一。程序及安装包未进行代码签名，Windows 可能提示未知发布者。升级前建议先导出加密 YM 备份。
 
 - **新建**　输入书名，自动创建第一卷和第一章。点标题改名，正文自动加密保存。Windows 按 F11 进入专注模式。
+- **切书**　写作页按返回进入封面切书页，再按返回回到主书架。拖动正文右侧滑块快速定位长文。
+- **简介**　目录只显示本书卷章。点顶部书名或卷、章旁的「…」编辑简介。简介随加密书库同步，正文统计和导出不含简介。
 - **迁移**　打开「更多 → 按目录导入」，选择含 DOC、DOCX、TXT 的文件夹。默认首层目录为书，子目录为卷。核对分章和重复项，确认后写入。原文件不变。
 - **同步**　电脑点云朵，选择局域网或 Tailscale 私网，创建同步账号。手机点云朵扫码并输入同步密码。电脑需开着应用。绑定设备会同步整个书库，包含历史和回收站。同章冲突保留分支，可手动合并。
 - **备份**　换机或卸载前，点「TXT → 加密备份 · YM」，另存备份口令。TXT、PNG 和 Windows 的 ZIP 备份都是明文。

@@ -22,6 +22,17 @@ python tools/archive.py
 - 便携程序：`dist\Writing\想要写作.exe`（单文件原生可执行程序，前端资源编译期内嵌）与 `dist\Writing\使用说明.md`
 - 发布压缩包：`dist\Writing-Windows-x64.zip`
 
+## Windows 安装包和便携包
+
+安装 Inno Setup 6.5 或更高的 6.x 版本。非默认路径可用环境变量 `ISCC` 指向 `ISCC.exe`。运行 `npm run pack:windows` 生成同一版本的两个成品。
+
+- `dist/iWrite-v<版本>-Windows-x64-Setup.exe` 是简体中文安装向导，按当前用户安装，默认位置为 `%LOCALAPPDATA%\Programs\iWrite`。安装和卸载均保留 `%LOCALAPPDATA%\YinmoWriter` 中的书库。
+- `dist/iWrite-v<版本>-Windows-x64.zip` 是便携包，解压后直接运行里面的「想要写作.exe」。
+
+首次构建时，脚本下载并核验简体中文语言文件和微软签名的 [WebView2 引导程序](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution)，缓存到 `build/setup`。安装时若已检测到运行时则跳过，缺少时经用户确认后联网安装。
+
+在已安装 WebView2、尚未安装「想要写作」的 Windows 测试账户运行 `npm run test:installer`。它用临时目录和独立测试书库检查安装、启动、写稿、覆盖安装、卸载、注册项移除和便携版重开。已存在正式安装记录时测试会退出。
+
 ## 自动化端到端验收
 
 WebView2 宿主在未设置测试环境变量时默认关闭调试端口；端到端测试脚本通过 `YINMO_CDP_PORT` 自动拉起临时 CDP 调试端口并复用 Playwright 进行全量校验：
@@ -46,6 +57,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\android.ps1
 - `node tools/check-word.cjs "文档目录"` 依赖本地 Python 3 和 Chrome，验证批量 Word 导入与加密重开。
 - `npm test` 测试口令、篡改检测、回环 TCP 连接、并行版本和账号变更相关的消息认证。
 - `node tools/loopback-fixture.cjs` 与 `node tools/loopback-check.cjs` 用于在无 Tailscale 环境下验证跨端回环双向同步和冲突合并。
+
+## 1.7.1 切书、简介和长文定位
+
+旧程序运行时可单独打包。以下命令会生成带版本号的独立目录和 ZIP，并在临时书库中检查返回顺序、切书、目录范围、简介持久化和滚动位置。
+
+```powershell
+npm run pack -- --versioned
+python tools/archive.py --versioned
+node tools/browse-check.cjs "$PWD\dist\Writing-1.7.1\想要写作.exe"
+```
 
 ## 1.7 聊天与导入验证
 

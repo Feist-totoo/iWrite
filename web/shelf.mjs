@@ -18,6 +18,9 @@ export function indexBooks(rows,db,rowCount){
  return [...books.values()]
 }
 const num=n=>String(n).padStart(2,'0')
+export function sortBooks(list,order){
+ return list.sort((a,b)=>order==='name'?a.row.title.localeCompare(b.row.title,'zh',{numeric:true}):order==='size'?b.words-a.words:b.at-a.at)
+}
 const stamp=ms=>{const d=new Date(ms);return [d.getFullYear(),num(d.getMonth()+1),num(d.getDate())].join('.')}
 const orbit='<svg viewBox="0 0 160 160" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="80" cy="80" r="63"/><circle cx="80" cy="80" r="58" stroke-dasharray="1 3"/><circle cx="80" cy="80" r="43"/><path d="M0 80H160M80 0V160M16 144L144 16"/><ellipse cx="80" cy="80" rx="22" ry="68" transform="rotate(45 80 80)"/><circle cx="80" cy="80" r="4" fill="currentColor"/></svg>'
 export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,open,create,menu,focusEditor}){
@@ -27,15 +30,15 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
  const current=()=>list[index()]
  const button=(name,label,action,short=false)=>btn(name,label,action,!short)
  root.innerHTML='<div class="s-top"><div><h1>我的书架</h1><div class="s-kicker">MANUSCRIPT &nbsp; ARCHIVE</div></div>'+
- '<div class="s-actions">'+button('search','检索','sSearch')+button('markBook','收藏','sStars')+button('sort','排序','sSort',true)+(globalThis.desktop?.backupZip?button('export','备份 ZIP','backupZip'):'')+button('plus','新书','newbook')+'</div></div>'+
+ '<div class="s-actions">'+button('grid','切换书籍','switchBooks',true)+button('search','检索','sSearch')+button('markBook','收藏','sStars')+button('sort','排序','sSort',true)+(globalThis.desktop?.backupZip?button('export','备份 ZIP','backupZip'):'')+button('plus','新书','newbook')+'</div></div>'+
  '<div class="s-scene"><div class="s-haze"></div><div class="s-array"></div></div>'+
  '<div class="s-info" aria-live="polite"></div>'+
  '<div class="s-bottom"><div class="s-count"></div><div class="s-paging">'+button('back','上一本','sPrev',true)+'<input type="range" min="0" value="0" aria-label="选择书稿">'+button('right','下一本','sNext',true)+'</div><div class="s-total"></div>'+button('import','导入','import')+button('trash','回收站','trash',true)+'</div>'+
- '<div class="s-index" hidden><div class="row">'+icon('search')+'<input type="search" placeholder="按书名查找" aria-label="按书名查找">'+button('close','关闭检索','sClose',true)+'</div><div class="s-results"></div></div>'
+ '<div class="s-index" hidden><div class="row">'+icon('search')+'<input type="search" placeholder="搜索书名或简介" aria-label="搜索书名或简介">'+button('close','关闭检索','sClose',true)+'</div><div class="s-results"></div></div>'
  const query=$('.s-index input'),range=$('.s-paging input')
  function search(){
    const q=query.value.trim().toLowerCase()
-   $('.s-results').innerHTML=list.filter(b=>b.row.title.toLowerCase().includes(q)).map(b=>
+   $('.s-results').innerHTML=list.filter(b=>(b.row.title+' '+(b.row.intro||'')).toLowerCase().includes(q)).map(b=>
      '<button data-id="'+b.row.id+'"><small>'+num(b.number)+'</small><span>'+esc(b.row.title)+'</span><small>'+b.words.toLocaleString()+' 字</small></button>'
    ).join('')||'<p>没有匹配的书稿</p>'
  }
@@ -95,7 +98,8 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
    info.innerHTML='<div class="s-id">NO. '+String(b.number).padStart(3,'0')+'<i></i>'+stamp(b.at)+'</div>'+
      '<div class="s-name"><h2 title="'+esc(b.row.title)+'">'+esc(b.row.title)+'</h2>'+button('markBook',b.saved?'取消收藏':'收藏本书','sPin',true)+'</div>'+
      '<details class="s-details"><summary>书籍详情</summary><div class="s-meta">'+b.volumes+' 卷　'+b.chapters+' 章　'+b.words.toLocaleString()+' 字</div>'+
-     '<div class="s-last">'+esc(b.last?.title||'还没有章节')+'</div></details>'+
+     '<div class="s-last">'+esc(b.last?.title||'还没有章节')+'</div>'+
+     '<button class="s-intro" data-act="intro-'+b.row.id+'">'+esc(b.row.intro||'添加书籍简介')+'</button></details>'+
      '<div class="s-open"><button data-act="sOpen"><span>'+(b.last?'继续写作':'新建分卷')+'</span>'+icon('go')+'</button>'+button('dots','书籍管理','sManage',true)+'</div>'
    $('[data-act=sPin]').setAttribute('aria-pressed',b.saved)
  }
@@ -103,14 +107,14 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
    if(root.hidden)return
    all=indexBooks(rows(),db(),rowCount)
    list=all.filter(b=>!onlyStars||b.saved)
-   list.sort((a,b)=>order==='name'?a.row.title.localeCompare(b.row.title,'zh',{numeric:true}):order==='size'?b.words-a.words:b.at-a.at)
+   sortBooks(list,order)
    if(index()<0)selected=list[0]?.row.id
    draw()
    if(!$('.s-index').hidden)search()
  }
- function show(restore=false){
+ function show(restore=false,id){
    if(!root.hidden)return
-   selected=(restore&&db().settings.shelfSelected)||bookId();onlyStars=false
+   selected=id||(restore&&db().settings.shelfSelected)||bookId();onlyStars=false
    order=db().settings.shelfSort||'recent'
    root.hidden=false;document.body.classList.add('shelving')
    db().settings.shelfOpen=true;refresh();root.focus({preventScroll:true});changed()
@@ -167,7 +171,7 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
    }
  }
  root.addEventListener('wheel',e=>{
-   if(e.target.closest('.s-index')||root.scrollHeight>root.clientHeight)return
+   if(e.target.closest('.s-index,.s-details[open]')||root.scrollHeight>root.clientHeight)return
    const d=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY
    if(Math.abs(d)>2&&Date.now()-lastWheel>220){lastWheel=Date.now();pick(index()+Math.sign(d))}
  },{passive:true})
@@ -182,9 +186,9 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
    if(e.key==='/'||e.ctrlKey&&e.key==='f'){e.preventDefault();actions.sSearch()}
    if(e.ctrlKey&&e.key==='n'){e.preventDefault();create('book')}
  }
- return {show,hide,refresh,key,get visible(){return !root.hidden},back(){
+ return {show,hide,refresh,key,get selected(){return selected},get visible(){return !root.hidden},back(onRoot=hide){
    if(!$('.s-index').hidden)closeSearch()
    else if($('.s-sort'))$('.s-sort').remove()
-   else hide()
+   else onRoot()
  }}
 }
