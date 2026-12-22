@@ -8,6 +8,10 @@ import android.graphics.Insets;
 import android.net.*;
 import android.os.Bundle;
 import android.os.Build;
+import android.os.Environment;
+import android.provider.DocumentsContract;
+import android.provider.MediaStore;
+import android.widget.Toast;
 import android.widget.FrameLayout;
 import android.util.AtomicFile;
 import android.util.Base64;
@@ -29,6 +33,7 @@ public class MainActivity extends Activity {
     ValueCallback<Uri[]> selection;
     AtomicFile library, previous;
     String exporting;
+    String chapterCopy;
     volatile long paused;
     final ArrayBlockingQueue<String> outgoing=new ArrayBlockingQueue<>(1);
     volatile boolean busy=false;
@@ -122,6 +127,7 @@ public class MainActivity extends Activity {
                 if(selection!=null)selection.onReceiveValue(null);
                 selection=result;
                 Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                for(String type:params.getAcceptTypes())if(type.startsWith("image/"))intent.setType("image/*");
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
                 try{startActivityForResult(intent,11);} catch(Exception e){selection=null;result.onReceiveValue(null);}
                 return true;
@@ -153,6 +159,12 @@ public class MainActivity extends Activity {
         Uri uri=status==RESULT_OK&&data!=null?data.getData():null;
         if(uri!=null&&!"content".equals(uri.getScheme()))uri=null;
         final Uri dest=uri;
+        if(code==13&&chapterCopy!=null){
+            String text=chapterCopy;
+            chapterCopy=null;
+            if(dest!=null)worker.execute(()->writeChapter(dest,"",text));
+            return;
+        }
         if(code==42){assistant.picked(dest);return;}
         if(code==11 && selection!=null){
             java.util.ArrayList<Uri> items=new java.util.ArrayList<>();
@@ -175,6 +187,53 @@ public class MainActivity extends Activity {
                 exported(1);
             });
         }
+    }
+    // Only an explicit export leaves the encrypted vault. No storage permission required.
+    void writeChapter(Uri picked,String name,String text){
+        ContentResolver resolver=getContentResolver();
+        Uri file=picked;
+        String folder=Environment.DIRECTORY_DOWNLOADS+"/想要写作";
+        try{
+            if(picked==null&&Build.VERSION.SDK_INT>=29){
+                ContentValues values=new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
+                values.put(MediaStore.MediaColumns.MIME_TYPE,"text/plain");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH,folder);
+                values.put(MediaStore.MediaColumns.IS_PENDING,1);
+                file=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+            }
+            if(file==null)throw new IOException();
+            try(OutputStream stream=resolver.openOutputStream(file,"wt")){
+                if(stream==null)throw new IOException();
+                stream.write(text.getBytes(StandardCharsets.UTF_8));
+            }
+            if(picked==null&&Build.VERSION.SDK_INT>=29){
+                ContentValues done=new ContentValues();
+                done.put(MediaStore.MediaColumns.IS_PENDING,0);
+                if(resolver.update(file,done,null,null)!=1)throw new IOException();
+            }
+        }catch(Exception e){
+            if(picked==null&&file!=null)try{resolver.delete(file,null,null);}catch(Exception ignored){}
+            runOnUiThread(()->Toast.makeText(this,"章节副本保存失败",Toast.LENGTH_LONG).show());
+            return;
+        }
+        Uri initial=picked!=null?picked:DocumentsContract.buildDocumentUri(
+            "com.android.externalstorage.documents","primary:"+folder);
+        runOnUiThread(()->{
+            if(isDestroyed())return;
+            try{
+                if(picked==null){
+                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(initial,DocumentsContract.Document.MIME_TYPE_DIR));
+                    return;
+                }
+            }catch(ActivityNotFoundException|SecurityException ignored){}
+            try{
+                startActivity(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("text/plain").putExtra(DocumentsContract.EXTRA_INITIAL_URI,initial));
+            }catch(Exception e){
+                Toast.makeText(this,picked==null?"已保存到 下载/想要写作":"已保存到所选位置",Toast.LENGTH_LONG).show();
+            }
+        });
     }
     static void write(AtomicFile f,byte[] data)throws IOException{
         FileOutputStream output=f.startWrite();
@@ -264,6 +323,23 @@ public class MainActivity extends Activity {
                 if(!recover&&library.getBaseFile().exists())write(previous,library.readFully());
                 write(library,data.getBytes(StandardCharsets.UTF_8));return true;
             }catch(Exception e){return false;}
+        }
+        @JavascriptInterface public void revealChapter(String title,String text){
+            if(text==null||text.isEmpty()||text.length()>34*1024*1024)return;
+            String clean=title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]","_");
+            String name="章节-"+clean.substring(0,clean.offsetByCodePoints(0,Math.min(60,clean.codePointCount(0,clean.length()))))+".txt";
+            if(Build.VERSION.SDK_INT>=29){
+                worker.execute(()->writeChapter(null,name,text));
+            }else runOnUiThread(()->{
+                chapterCopy=text;
+                try{
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("text/plain").putExtra(Intent.EXTRA_TITLE,name),13);
+                }catch(Exception e){
+                    chapterCopy=null;
+                    Toast.makeText(MainActivity.this,"无法打开文件管理器",Toast.LENGTH_LONG).show();
+                }
+            });
         }
         @JavascriptInterface public void exportFile(String name,String mime,String encoded){
             runOnUiThread(()->{

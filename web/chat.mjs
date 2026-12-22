@@ -172,46 +172,6 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
    if(!e.target.closest('#chat,[data-act=chat]')||link!==e.dataTransfer.getData('application/x-iwrite-ref'))return
    await attach(ref)
  })
- // Narrow screens cannot display a drawer and the composer at once.
- if(android){
-   let held,zone,timer,gesture=false
-   const reset=()=>{clearTimeout(timer);held=null;zone?.remove();zone=null}
-   const inside=y=>zone&&y>=zone.getBoundingClientRect().top
-   document.addEventListener('touchstart',e=>{
-     reset()
-     const node=e.target.closest('[data-ref]')
-     if(!node||e.touches.length!==1)return
-     held={node,x:e.touches[0].clientX,y:e.touches[0].clientY}
-     timer=setTimeout(()=>{
-       if(!held||!node.isConnected)return
-       zone=document.createElement('div')
-       zone.id='dropZone';zone.textContent='拖到这里，引用到助手'
-       document.body.append(zone)
-     },420)
-   },{passive:true})
-   document.addEventListener('touchmove',e=>{
-     if(!held)return
-     const {clientX:x,clientY:y}=e.touches[0]
-     if(!zone){
-       if(Math.hypot(x-held.x,y-held.y)>9)reset()
-       return
-     }
-     e.preventDefault()
-     gesture=true
-     zone.classList.toggle('over',!!inside(y))
-   },{passive:false})
-   document.addEventListener('touchend',e=>{
-     if(zone){
-       e.preventDefault();e.stopImmediatePropagation()
-       if(gesture&&inside(e.changedTouches[0].clientY))attempt(()=>attach(held.node.dataset.ref))
-     }
-     gesture=false;reset()
-   },{passive:false,capture:true})
-   document.addEventListener('touchcancel',()=>{gesture=false;reset()})
-   document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-ref]'))e.preventDefault()})
- }
-
-
  async function settings(){
    await ready
    if(broken)return toast('无法读取本机对话，请检查系统密钥')
@@ -352,5 +312,5 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
    await show()
    if(!broken&&kind&&thread.kind!==kind)change(state.threads.find(t=>t.kind===kind))
  }
- return {init,invoke,openKind,settings,bindCards,show,hide,badge,toggle:()=>root.hidden?show():hide(),flush:()=>queue}
+ return {init,invoke,openKind,settings,bindCards,attach,show,hide,badge,toggle:()=>root.hidden?show():hide(),flush:()=>queue}
 }

@@ -1,8 +1,16 @@
+import {bookCover,validCoverImage} from './core.mjs'
+
+export function jacket(i,escapedTitle){
+ if(validCoverImage(i))return '<img class="jacket artwork" alt="" draggable="false" src="'+i+'">'
+ if(Number.isInteger(i))return '<span class="jacket artwork" aria-hidden="true" style="--x:'+(i%3)+';--y:'+Math.floor(i/3)+'"></span>'
+ return '<span class="jacket lettering"><b>'+escapedTitle+'</b></span>'
+}
+
 // The shelf only indexes live books, volumes and chapters. Writing stays in the vault.
 export function indexBooks(rows,db,rowCount){
  const books=new Map(),volumes=new Map()
  for(const row of rows)if(!row.gone&&row.kind==='book'){
-   books.set(row.id,{row,number:books.size+1,volumes:0,chapters:0,words:0,at:row.at,saved:!!db.settings.pins?.[row.id]})
+   books.set(row.id,{row,cover:bookCover(row),number:books.size+1,volumes:0,chapters:0,words:0,at:row.at,saved:!!db.settings.pins?.[row.id]})
  }
  for(const row of rows)if(!row.gone&&row.kind==='volume'){
    const b=books.get(row.parent)
@@ -22,7 +30,6 @@ export function sortBooks(list,order){
  return list.sort((a,b)=>order==='name'?a.row.title.localeCompare(b.row.title,'zh',{numeric:true}):order==='size'?b.words-a.words:b.at-a.at)
 }
 const stamp=ms=>{const d=new Date(ms);return [d.getFullYear(),num(d.getMonth()+1),num(d.getDate())].join('.')}
-const orbit='<svg viewBox="0 0 160 160" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="80" cy="80" r="63"/><circle cx="80" cy="80" r="58" stroke-dasharray="1 3"/><circle cx="80" cy="80" r="43"/><path d="M0 80H160M80 0V160M16 144L144 16"/><ellipse cx="80" cy="80" rx="22" ry="68" transform="rotate(45 80 80)"/><circle cx="80" cy="80" r="4" fill="currentColor"/></svg>'
 export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,open,create,menu,focusEditor}){
  let all=[],list=[],selected,onlyStars=false,drag,lastWheel=0,order='recent'
  const $=s=>root.querySelector(s)
@@ -82,10 +89,14 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
      if(!el){
        el=document.createElement('button');el.dataset.id=id;el.className='s-book'
        el.tabIndex=-1
-       el.innerHTML='<i class="s-pages"></i><i class="s-cover">'+orbit+'<em>ARCHIVE</em></i><i class="s-spine"><small></small><strong></strong><em></em></i>'
+       el.innerHTML='<i class="s-pages"></i><i class="s-cover"></i><i class="s-spine"><small></small><strong></strong><em></em></i>'
        scene.append(el)
      }
      keep.add(el)
+     if(el.dataset.revision!==item.row.rev){
+       el.querySelector('.s-cover').innerHTML=jacket(item.cover,esc(item.row.title))
+       el.dataset.revision=item.row.rev
+     }
      el.querySelector('strong').textContent=item.row.title
      el.querySelector('small').textContent=num(item.number)
      el.title=item.row.title
@@ -157,7 +168,10 @@ export function makeShelf(root,{esc,btn,icon,rowCount,changed,bookId,db,rows,ope
    if(actions[act]){e.stopPropagation();actions[act]()}
  })
  const scene=$('.s-scene')
- scene.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};e.target.setPointerCapture(e.pointerId)}
+ scene.onpointerdown=e=>{
+   if(e.button!==0||!e.isPrimary)return
+   drag={x:e.clientX,y:e.clientY};e.target.setPointerCapture(e.pointerId)
+ }
  scene.onpointercancel=()=>drag=null
  scene.onpointerup=e=>{
    if(!drag)return

@@ -14,7 +14,13 @@ async function upgrade(){
        await p.waitForSelector('#body')
        assert.equal(await p.inputValue('#body'),i===1?'旧版测试文稿':'旧版测试文稿更新')
        assert.equal(await p.locator('#tree .chapter').count(),1)
+       assert.equal(await p.isVisible('#catalog'),false)
+       await p.click('#nav [data-act=panel]')
        assert.equal(await p.innerText('#currentBook'),'迁移验证')
+       await p.click('#nav [data-act=switchBooks]')
+       assert.equal(await p.innerText('.manuscript .lettering'),'迁移验证')
+       await p.click('.manuscript')
+       assert.equal(await p.isVisible('#catalog'),false)
      }
      if(i<2){
        await p.fill('#body',i===0?'旧版测试文稿':'旧版测试文稿更新')

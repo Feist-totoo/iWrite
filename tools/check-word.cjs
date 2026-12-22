@@ -56,7 +56,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
     await page.waitForSelector('#newtitle')
     await page.uncheck('#auto');await page.fill('#newtitle','sample');await page.click('dialog button.submit')
     await page.waitForFunction(()=>document.querySelectorAll('.chapter').length>0&&document.querySelector('#saved').innerText.includes('已加密'))
-    await page.reload();await page.waitForSelector('#tree .chapter')
+    await page.reload();await page.click('#nav [data-act=panel]');await page.waitForSelector('#tree .chapter')
     assert.equal(await page.locator('#tree .chapter').count(),files.length)
     const verify=await page.evaluate(async pass=>{
        const {unpack,count}=await import('/core.mjs')

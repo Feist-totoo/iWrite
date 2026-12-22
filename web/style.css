@@ -1028,7 +1028,7 @@ dialog.sheet {
 
 /* Responsive Desktop / Tablet */
 @media (min-width: 761px) {
-  body.collapsed #catalog { display: none; }
+  body:not(.catalog-open) #catalog { display: none; }
 }
 
 @media (max-width: 1100px) {

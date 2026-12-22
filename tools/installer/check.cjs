@@ -40,7 +40,8 @@ async function start(appPath,first=false){
     }
     await p.waitForSelector('#body')
     assert.equal(await p.inputValue('#body'),draft)
-    assert.equal(await p.innerText('#currentBook'),'隔离测试')
+    assert.equal(await p.isVisible('#catalog'),false)
+    assert.equal(await p.textContent('#currentBook'),'隔离测试')
   }finally{await app.close()}
 }
 async function main(){

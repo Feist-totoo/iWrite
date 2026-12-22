@@ -60,6 +60,7 @@ async function run(){
      return JSON.stringify===local
    })
    assert.equal(fake,true,'Bridge not intercepted. Never run test against public endpoint.')
+   await act('panel')
    await p.dragAndDrop('.chapter button:first-child','#prompt')
    await p.waitForSelector('#refList button')
    await p.fill('#prompt','天气如何？');await chat('send')

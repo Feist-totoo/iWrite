@@ -89,6 +89,7 @@
     load: previous => invoke('load', [Boolean(previous)]),
     save: (raw, recover) => invoke('save', [raw, Boolean(recover)]),
     backupZip: (stamp, data) => invoke('backupZip', [stamp, data]),
+    revealChapter: (title, text) => invoke('revealChapter', [title, text]),
     assistant: (op, id, value = '') => invoke('assistant', [op, id, value]),
     exportFile: (name, data) => invoke('export', [name, data]),
     host: (on, mode) => invoke('host', [on, mode ?? null]),

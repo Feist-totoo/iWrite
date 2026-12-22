@@ -3,6 +3,24 @@ import assert from 'node:assert/strict'
 import {blank,addBook,count,derive,edit,merge,pack,primary,txt,uid,unpack,validate} from '../web/core.mjs'
 import {indexBooks} from '../web/shelf.mjs'
 
+test('text covers replace generated artwork without losing explicit choices on reorder',()=>{
+ const db=blank()
+ for(let i=0;i<11;i++)addBook(db,'书稿'+i)
+ const covers=()=>indexBooks(db.rows,db,r=>count(r.text)).map(b=>b.cover)
+ assert.ok(covers().every(x=>x===null))
+ const books=db.rows.filter(r=>r.kind==='book')
+ books.forEach((b,i)=>b.cover=i%9)
+ books[1].cover=0
+ assert.deepEqual(covers(),[null,0,...Array(9).fill(null)])
+ edit(db,books[0],{order:2});edit(db,books[1],{order:1})
+ assert.deepEqual(covers().slice(0,2),[null,0])
+ edit(db,books[0],{cover:1})
+ assert.equal(covers()[0],1)
+ edit(db,books[0],{cover:null})
+ assert.equal(covers()[0],null)
+ validate(db.rows)
+})
+
 test('optional intros and jackets survive encrypted backup, independent edits and old rows',async()=>{
  const source=blank()
  addBook(source,'夜行线')
@@ -46,7 +64,7 @@ test('concurrent edits to a synopsis and chapter preserve both heads',()=>{
 test('reject invalid cover slots and malformed or oversized introductions',()=>{
  const db=blank()
  addBook(db,'海灯')
- for(const meta of [{intro:{}},{intro:'文'.repeat(4001)},{cover:-1},{cover:9},{cover:'2'}])
+ for(const meta of [{intro:{}},{intro:'文'.repeat(4001)},{cover:-1},{cover:9},{cover:'2'},{coverChosen:'false'}])
    assert.throws(()=>validate([{...db.rows[0],...meta}]))
  validate([{...db.rows[0],intro:'文'.repeat(4000),cover:8}])
 })

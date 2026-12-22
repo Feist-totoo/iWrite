@@ -54,12 +54,22 @@
 .s-details[open]+.s-open {margin-top:10px}
 .covers {border:none;padding:0;margin:14px 0 0;display:grid;gap:7px;grid-template-columns:repeat(5,1fr)}
 .covers legend {color:var(--sub);font-size:13px;padding-bottom:6px}
-.covers label {margin:0;position:relative;cursor:pointer}
-.covers input {position:absolute;opacity:0;inset:0;cursor:pointer}
-.covers input:checked+.jacket {outline:3px solid var(--accent);outline-offset:1px}
-.covers input:focus-visible+.jacket {box-shadow:0 0 0 5px var(--ink)}
-.jacket {
- display:block;width:100%;aspect-ratio:1;border-radius:6px;
+.cover-local {display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.cover-local label {width:52px}
+.cover-local small {color:var(--sub)}
+:is(.covers,.cover-local) label {margin:0;position:relative;cursor:pointer}
+:is(.covers,.cover-local) input[type=radio] {position:absolute;opacity:0;inset:0;cursor:pointer}
+:is(.covers,.cover-local) input:checked+.jacket {outline:3px solid var(--accent);outline-offset:1px}
+:is(.covers,.cover-local) input:focus-visible+.jacket {box-shadow:0 0 0 5px var(--ink)}
+.jacket {display:block;width:100%;aspect-ratio:1;border-radius:6px}
+.lettering {display:grid;place-items:center;text-align:center;white-space:normal;overflow:hidden}
+.lettering b {
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;
+ overflow-wrap:anywhere;text-wrap:balance;max-width:100%;letter-spacing:.04em
+}
+.covers .lettering {background:var(--base);font-size:13px}
+img.jacket {object-fit:cover;pointer-events:none}
+span.jacket.artwork {
  background-image:url(covers.webp);background-size:306% 306%;
  background-position:calc(0.5% + var(--x) * 49.5%) calc(0.5% + var(--y) * 49.5%)
 }
@@ -95,10 +105,14 @@ body.browsing #windows button {height:36px}
 }
 .manuscript[aria-current=true] {z-index:2;box-shadow:0 .05em .18em #0003}
 .manuscript .jacket {border-radius:.04em}
-.manuscript b,.manuscript .blurb {
+.manuscript .lettering {
+ background:var(--paper);padding:.07em;aspect-ratio:1/1.14;margin-bottom:.065em
+}
+.manuscript .lettering b {font:600 max(16px,.102em)/1.55 var(--serif)}
+.manuscript>b,.manuscript .blurb {
  display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
 }
-.manuscript b {
+.manuscript>b {
  font:650 max(17px,.084em)/1.32 var(--sans);margin:.65em 0 .26em;
  -webkit-line-clamp:1
 }
@@ -175,7 +189,8 @@ body.browsing #windows button {height:36px}
  .manuscript .blurb {display:none}
  .wall .manuscript {font-size:min(46vw,36cqh)}
  .browse-top>button,.browse-bottom>button,.seek button {height:36px;min-height:32px}
- .manuscript b {font-size:15px;margin:.3em 0}
+ .manuscript>b {font-size:15px;margin:.3em 0}
+ .manuscript .lettering b {font-size:15px;-webkit-line-clamp:3}
  .book-stats span {font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .book-stats svg {min-width:25px;min-height:25px}
 }

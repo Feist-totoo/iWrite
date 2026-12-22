@@ -236,7 +236,7 @@ pub fn export_file(hwnd: isize, name: &str, data_b64: &str) -> Result<bool, Stri
 }
 
 
-fn reveal_backup(path: &Path) -> bool {
+fn reveal_file(path: &Path) -> bool {
     use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
     use std::os::windows::ffi::OsStrExt;
     let wide: Vec<_> = path.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -264,22 +264,36 @@ pub fn backup_zip(stamp: &str, data: &str) -> Result<serde_json::Value, String> 
         !bytes[bytes.len()-22..].starts_with(b"PK\x05\x06") {
         return Err("压缩包不完整".into());
     }
-    let dir = data_folder().join("Backups");
-    fs::create_dir_all(&dir).map_err(|e| format!("无法创建备份目录：{e}"))?;
+    save_copy("Backups", &format!("想要写作-全部存稿-{stamp}"), "zip", &bytes)
+}
+
+pub fn reveal_chapter(title: &str, text: &str) -> Result<serde_json::Value, String> {
+    if text.is_empty() || text.len() > MAX_VAULT_RAW {
+        return Err("章节内容无效".into());
+    }
+    let name: String = title.chars().take(60).map(|c| {
+        if c.is_control() || r#"\/:*?"<>|"#.contains(c) { '_' } else { c }
+    }).collect();
+    save_copy("Chapters", &format!("章节-{name}"), "txt", text.as_bytes())
+}
+
+fn save_copy(folder: &str, stem: &str, ext: &str, bytes: &[u8]) -> Result<serde_json::Value, String> {
+    let dir = data_folder().join(folder);
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建目录：{e}"))?;
     for i in 0..1000 {
         let suffix = if i==0 { String::new() } else {format!("-{i}")};
-        let path = dir.join(format!("想要写作-全部存稿-{stamp}{suffix}.zip"));
+        let path = dir.join(format!("{stem}{suffix}.{ext}"));
         if path.exists() {continue;}
         let tmp = path.with_extension("part");
         let mut file = match File::options().create_new(true).write(true).open(&tmp) {
             Ok(file) => file,
             Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("无法创建备份：{e}")),
+            Err(e) => return Err(format!("无法创建文件：{e}")),
         };
-        let written = file.write_all(&bytes).and_then(|_|file.sync_all());
+        let written = file.write_all(bytes).and_then(|_|file.sync_all());
         drop(file);
         let result = written.and_then(|_| {
-            // Same-volume atomic publication without replacing any existing backup.
+            // Publish the complete copy without replacing any existing file.
             #[link(name = "kernel32")]
             unsafe extern "system" {
                 fn MoveFileW(from: *const u16, to: *const u16) -> i32;
@@ -292,8 +306,8 @@ pub fn backup_zip(stamp: &str, data: &str) -> Result<serde_json::Value, String> 
             Ok(())
         });
         let _ = fs::remove_file(&tmp);
-        result.map_err(|e|format!("备份失败：{e}"))?;
-        return Ok(serde_json::json!({"path":path,"selected":reveal_backup(&path)}));
+        result.map_err(|e|format!("保存失败：{e}"))?;
+        return Ok(serde_json::json!({"path":path,"selected":reveal_file(&path)}));
     }
-    Err("备份文件重名，请稍后重试".into())
+    Err("文件重名次数过多，请先整理目录".into())
 }

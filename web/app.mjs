@@ -2,13 +2,14 @@ import {createChat} from './chat.mjs'
 import {manualUI} from './manual.mjs'
 import {folderUI} from './folder.mjs'
 import {WritingSession,duration,mergeTimes,binding,validKey,freeKey,shortcuts,keyCombo,matchShortcut} from './writing.mjs'
-import {uid,blank,addBook,insert,primary,children,edit,merge,pack,unpack,derive,credentials,count,typeset,txt,b64,maxBytes,ipOK,lanIP} from './core.mjs'
+import {uid,blank,addBook,bookCover,insert,primary,children,edit,merge,pack,unpack,derive,credentials,count,typeset,txt,b64,maxBytes,ipOK,lanIP} from './core.mjs'
 import {icon,button as btn} from './icons.mjs'
 import {phoneSync,receive} from './sync.mjs'
 import {extract,split} from './import.mjs'
 import {createConnectionUI} from './connect.mjs'
 import {makeShelf} from './shelf.mjs'
-import {makeBrowser,coverOptions} from './browse.mjs'
+import {makeBrowser,coverOptions,bindCoverPhoto} from './browse.mjs'
+import {bindPress} from './press.mjs'
 import {makeScrollRail} from './scroll.mjs'
 import {poster,draftArchive} from './export.mjs'
 
@@ -245,7 +246,7 @@ const browser=makeBrowser($('#switcher'),{
 })
 function leaveDesk(){
   close();chat.hide();hideNotes();focus(false);remember();pauseTime()
-  document.body.classList.remove('drawer')
+  document.body.classList.remove('drawer','catalog-open')
   $('#findbar').hidden=true;$('#tour').hidden=true
 }
 function showShelf(id){
@@ -317,6 +318,7 @@ function tree(){
  const id=bookId(),book=byId(id)
  if(catalogBook!==id){
    catalogBook=id
+   document.body.classList.remove('drawer','catalog-open')
    $('#filter').value='';$('#filter').hidden=true;$('#tree').scrollTop=0
  }
  $('#currentBook').innerHTML=book?'<button data-ref="'+id+'" data-kind="book" data-act="menu-'+id+'" title="书籍管理"><span>'+esc(book.title)+'</span>'+icon('more')+'</button>':''
@@ -349,7 +351,7 @@ function tree(){
 function catalog(){
  if(narrow())chat.hide()
  hideNotes()
- document.body.classList.toggle(narrow()?'drawer':'collapsed')
+ document.body.classList.toggle(narrow()?'drawer':'catalog-open')
  tree()
 }
 function filter(){
@@ -590,21 +592,32 @@ function createMenu(){
 function introField(value='',id='intro'){
   return '<label for="'+id+'">简介</label><textarea class="intro-text" id="'+id+'" maxlength="4000" rows="3" placeholder="选填，不计入正文字数">'+esc(value)+'</textarea>'
 }
-function introDialog(r){
+function introDialog(r,coverOnly=false){
   const isBook=r.kind==='book'
-  const cover=isBook?(r.cover??(children(rows,null).indexOf(r)%9)):null
-  modal(kindName[r.kind]+'简介','<p>'+esc(names(r))+'</p><form>'+introField(r.intro)+
+  const cover=isBook?bookCover(r):null
+  const rev=r.rev
+  modal(coverOnly?'编辑封面':kindName[r.kind]+'简介','<p>'+esc(names(r))+'</p><form>'+(coverOnly?'':introField(r.intro))+
     (isBook?coverOptions(cover):'')+submit('保存')+'</form>',{},async()=>{
-    const intro=$('#intro').value.trim()
-    const changes={intro}
-    if(isBook)changes.cover=Number(dlg.querySelector('[name=cover]:checked').value)
-    if(intro===(r.intro||'')&&(!isBook||changes.cover===r.cover))return close()
-    const next={...db,rows:db.rows.map(item=>item===r?structuredClone(r):item)}
-    edit(next,next.rows[db.rows.indexOf(r)],changes)
+    if(byId(r.id)?.rev!==rev)throw Error('内容已变动，请重新打开')
+    const changes={}
+    if(!coverOnly&&$('#intro').value.trim()!==(r.intro||''))changes.intro=$('#intro').value.trim()
+    if(isBook){
+      const value=dlg.querySelector('[name=cover]:checked').value
+      const chosen=value==='photo'?dlg.querySelector('.cover-local img').src:value===''?null:Number(value)
+      if(chosen!==cover){
+        changes.cover=value==='photo'?null:chosen
+        changes.coverImage=value==='photo'?chosen:null
+      }
+    }
+    if(!Object.keys(changes).length)return close()
+    const original=byId(r.id),copy=structuredClone(original)
+    const next={...db,rows:db.rows.map(item=>item===original?copy:item)}
+    edit(next,copy,changes)
     if(new TextEncoder().encode(JSON.stringify(next)).length>maxBytes)throw Error('书库空间不足，请先整理空间')
     db.rows=next.rows;db.device=next.device
     close();changed();render();await flush();toast('已保存')
   })
+  if(isBook)bindCoverPhoto(dlg.querySelector('form'),attempt)
 }
 function rename(r){
   modal('重命名','<form>'+field('名称','name',r.title,'text','maxlength="160" required')+submit('保存')+'</form>',{},()=>{
@@ -624,11 +637,14 @@ function menu(r){
   }
   modal(kindName[r.kind]+'管理','<p>'+esc(r.title)+'</p>'+(r.intro?'<div class="intro-preview">'+esc(r.intro)+'</div>':'')+'<div class="menu">'+
     btn('chapter',(r.intro?'编辑':'添加')+'简介','editIntro')+
+    (r.kind==='book'?btn('image','编辑封面','editCover'):'')+
+    (r.kind==='chapter'&&(desktop?.revealChapter||android?.revealChapter)?btn('folder','在文件管理器中打开','revealChapter'):'')+
     (next?btn('plus','新建'+kindName[next],'add'):'')+btn('pen','重命名','rename')+
     (r.parent?btn('volume',next?'移动到其他书籍':'移动到其他分卷','transfer'):'')+
     (idx>0?btn('up','上移','up'):'')+(idx<sib.length-1?btn('down','下移','down'):'')+
     btn('export','导出 TXT','txt')+btn('trash','移至回收站','remove',true,'danger')+'</div>',{
-      editIntro:()=>introDialog(r),add:()=>create(next,r.id),rename:()=>rename(r),up:()=>move(-1),down:()=>move(1),txt:()=>exportDialog(r),
+      editIntro:()=>introDialog(r),editCover:()=>introDialog(r,true),revealChapter:()=>revealChapter(r),
+      add:()=>create(next,r.id),rename:()=>rename(r),up:()=>move(-1),down:()=>move(1),txt:()=>exportDialog(r),
       transfer:()=>{
         const items=rows.filter(x=>x.kind===byId(r.parent).kind&&visible(x)&&x.id!==r.parent)
         if(!items.length)return toast('请先创建其他'+(next?'书籍':'分卷'))
@@ -765,6 +781,18 @@ function tune(){
 function focus(on){
   document.body.classList.toggle('focus',on);$('#exitFocus').hidden=!on
   if(on){chat.hide();$('#tour').hidden=true;hideNotes();$('#findbar').hidden=true;editor.focus()}
+}
+function revealChapter(r){
+  const where=android?'下载/想要写作（Android 9 手动选位置）':'本机的想要写作目录'
+  confirmBox('在文件管理器中打开','将「'+r.title+'」另存为明文 TXT，放在'+where+'。副本会保留，修改不会写回书库。',async()=>{
+    const chapter=byId(r.id)
+    if(!visible(chapter)||chapter.kind!=='chapter')throw Error('该章节已移除')
+    const text=txt(rows,chapter)
+    if(android)return android.revealChapter(chapter.title,text)
+    const result=await desktop.revealChapter(chapter.title,text)
+    if(!result.selected)modal('章节副本已保存','<p>文件管理器未能自动定位，请复制路径打开。</p>'+field('文件位置','chapterPath',result.path,'text','readonly'))
+    else toast('已定位章节副本 · TXT 未加密')
+  },'保存并打开')
 }
 async function exportData(r,image=false){
   const vault=db
@@ -938,6 +966,15 @@ const chat=createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast,atte
      db.rows=next.rows;close();render();changed();await flush();done();toast('已存入素材库')
    })
  }
+})
+bindPress({
+  attach:id=>attempt(()=>chat.attach(id)),
+  open:id=>attempt(()=>{
+    const item=byId(id)
+    if(!visible(item)||dlg.open)return
+    if(item.kind==='book')introDialog(item,true)
+    else if(item.kind==='chapter')menu(item)
+  })
 })
 const {guide,tour,volume}=manualUI({$,modal,esc,close,link})
 
