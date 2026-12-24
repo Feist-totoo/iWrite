@@ -3,6 +3,7 @@
 mod assets;
 mod assistant;
 mod crypto_key;
+mod drafts;
 mod hello;
 mod sync_server;
 mod vault;
@@ -502,10 +503,17 @@ fn main() {
                                     args.first().and_then(Value::as_str).unwrap_or(""),
                                     args.get(1).and_then(Value::as_str).unwrap_or(""),
                                 ),
-                                "revealChapter" => vault::reveal_chapter(
-                                    args.first().and_then(Value::as_str).unwrap_or(""),
-                                    args.get(1).and_then(Value::as_str).unwrap_or(""),
-                                ),
+                                "readDrafts" => serde_json::from_value(args.first().cloned().unwrap_or_default())
+                                    .map_err(|_| "章节索引无效".to_string())
+                                    .and_then(drafts::changes),
+                                "saveDrafts" => serde_json::from_value(args.get(1).cloned().unwrap_or_default())
+                                    .map_err(|_| "章节列表无效".to_string())
+                                    .and_then(|ops| {
+                                        let raw = args.first().and_then(Value::as_str).ok_or("缺少恢复快照")?;
+                                        drafts::save(raw, ops, args.get(2)==Some(&Value::Bool(true)),
+                                            args.get(3)==Some(&Value::Bool(true))).map(|_| Value::Null)
+                                    }),
+                                "revealDraft" => drafts::reveal(args.first().and_then(Value::as_str)),
                                 "export" => {
                                     let name = args
                                         .first()

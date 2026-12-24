@@ -33,6 +33,7 @@ async function main() {
 
   app = await launchWebView2({ exe, localAppData: copyTmp })
   p = await app.firstWindow()
+  await p.getByRole('button',{name:'迁移并打开'}).click({timeout:10000})
   await p.waitForSelector('#body', { timeout: 10000 })
   const warmStartMs = Math.round(performance.now() - app.startTime)
 
@@ -50,15 +51,15 @@ async function main() {
   const mem = measureWebView2Memory(app.child.pid, path.join(copyTmp, 'YinmoWriter', 'webview2'))
 
   // Edit & save inside WebView2, then restart to confirm write-back preserves vault integrity
-  await p.fill('#body', body + '\n\n　　WebView2 新版续写并重新加密落盘验证成功。')
-  await p.waitForFunction(() => document.querySelector('#saved').textContent.includes('已加密'))
+  await p.fill('#body', body + '\n\n　　WebView2 新版续写并保存 TXT。')
+  await p.waitForFunction(() => document.querySelector('#saved').textContent.includes('已保存 TXT'))
   await app.close()
 
   app = await launchWebView2({ exe, localAppData: copyTmp })
   p = await app.firstWindow()
   await p.waitForSelector('#body', { timeout: 10000 })
   const reloaded = await p.inputValue('#body')
-  assert.ok(reloaded.includes('WebView2 新版续写并重新加密落盘验证成功'))
+  assert.ok(reloaded.includes('WebView2 新版续写并保存 TXT'))
   await app.close()
 
   const report = {

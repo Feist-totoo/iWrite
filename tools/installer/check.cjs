@@ -36,10 +36,11 @@ async function start(appPath,first=false){
       await p.fill('#bookname','隔离测试')
       await p.click('button.submit')
       await p.fill('#body',draft)
-      await p.waitForFunction(()=>document.querySelector('#saved').textContent.includes('已加密'))
+      await p.waitForFunction(()=>document.querySelector('#saved').textContent.includes('已保存 TXT'))
     }
     await p.waitForSelector('#body')
     assert.equal(await p.inputValue('#body'),draft)
+    assert.equal(fs.readFileSync(path.join(profile,'YinmoWriter','书稿','0001 隔离测试','0001 第一卷','0001 第一章.txt'),'utf8'),draft)
     assert.equal(await p.isVisible('#catalog'),false)
     assert.equal(await p.textContent('#currentBook'),'隔离测试')
   }finally{await app.close()}
@@ -62,7 +63,7 @@ async function main(){
     install()
     assert.ok(fs.readFileSync(exe).equals(portable[expected]))
     await start(exe,true)
-    console.log('PASS install, app identity with ZIP, launch and encrypted save')
+    console.log('PASS install, app identity with ZIP, launch and TXT save')
     install()
     await start(exe)
     console.log('PASS in-place reinstall and re-open')

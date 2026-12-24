@@ -43,7 +43,7 @@ async function run() {
     assert.equal(await p.inputValue('#body'), prose)
     await act('format')
     await p.fill('#title', '第一章　潮汐的回信')
-    await p.waitForFunction(() => document.querySelector('#saved').textContent.includes('已加密'))
+    await p.waitForFunction(() => document.querySelector('#saved').textContent.includes('已保存 TXT'))
     await shot('wv2-writer')
 
     await act('tools')
@@ -186,7 +186,7 @@ async function run() {
     assert.ok(vault.rows.some(x => x.text === '第二章样稿'))
     console.log('PASS: long image slices', sizes, '& encrypted backup without account')
 
-    await p.waitForFunction(() => document.querySelector('#saved').textContent.includes('已加密'))
+    await p.waitForFunction(() => document.querySelector('#saved').textContent.includes('已保存 TXT'))
     const raw = fs.readFileSync(path.join(tmp, 'YinmoWriter', 'library.ym'), 'utf8')
     assert.ok(!/山海来信|灯塔|example|desktop-test/.test(raw))
     await app.close()

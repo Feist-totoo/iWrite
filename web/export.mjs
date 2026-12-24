@@ -54,8 +54,8 @@ export async function poster(title,text,dark=false){
 }
 
 
-// Numeric prefixes keep sibling names unique even after Windows sanitization.
-export function draftArchive(live, revisions){
+// Windows working files and ZIP backups use the same deterministic tree.
+export function draftLayout(live, revisions){
   const groups=new Map(),variants=new Map()
   for(const row of live){
     if(row.gone||!['book','volume','chapter'].includes(row.kind))continue
@@ -67,7 +67,7 @@ export function draftArchive(live, revisions){
     if(!variants.has(r.id))variants.set(r.id,[])
     variants.get(r.id).push(r)
   }
-  const files=Object.create(null),encoder=new TextEncoder()
+  const files=new Map()
   let count=0,branches=0
   function label(n,title){
     const safe=title.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim().slice(0,42)
@@ -80,21 +80,27 @@ export function draftArchive(live, revisions){
       const path=prefix+label(i+1,r.title)
       if(r.kind!=='chapter'){
         if(groups.has(r.id))walk(r.id,path+'/')
-        else files[path+'/']=new Uint8Array()
+        else files.set(path+'/',null)
         return
       }
       count++
-      files[path+'.txt']=encoder.encode(r.text)
+      files.set(path+'.txt',r)
       let index=0
       for(const other of variants.get(r.id)||[]){
         if(other.rev===r.rev)continue
-        files[prefix+label(i+1,other.title)+'（分支 '+(++index)+'）.txt']=encoder.encode(other.text)
+        files.set(prefix+label(i+1,other.title)+'（分支 '+(++index)+'）.txt',other)
         branches++
       }
     })
   }
   walk(null,'')
+  return {files,count,branches}
+}
+export function draftArchive(live,revisions){
+  const {files:layout,count,branches}=draftLayout(live,revisions)
   if(!count)throw Error('书库里还没有可备份的章节')
-  if(Object.keys(files).length>=65535)throw Error('目录和文件数量已超过单个 ZIP 的上限')
+  if(layout.size>=65535)throw Error('目录和文件数量已超过单个 ZIP 的上限')
+  const files=Object.create(null),encoder=new TextEncoder()
+  for(const [path,row] of layout)files[path]=row?encoder.encode(row.text):new Uint8Array()
   return {count,branches,data:zipSync(files,{level:4})}
 }

@@ -236,7 +236,7 @@ pub fn export_file(hwnd: isize, name: &str, data_b64: &str) -> Result<bool, Stri
 }
 
 
-fn reveal_file(path: &Path) -> bool {
+pub fn reveal_file(path: &Path) -> bool {
     use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
     use std::os::windows::ffi::OsStrExt;
     let wide: Vec<_> = path.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -267,14 +267,18 @@ pub fn backup_zip(stamp: &str, data: &str) -> Result<serde_json::Value, String> 
     save_copy("Backups", &format!("想要写作-全部存稿-{stamp}"), "zip", &bytes)
 }
 
-pub fn reveal_chapter(title: &str, text: &str) -> Result<serde_json::Value, String> {
-    if text.is_empty() || text.len() > MAX_VAULT_RAW {
-        return Err("章节内容无效".into());
+// Publish a complete new file without replacing an existing one.
+pub fn publish_new(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn MoveFileW(from: *const u16, to: *const u16) -> i32;
     }
-    let name: String = title.chars().take(60).map(|c| {
-        if c.is_control() || r#"\/:*?"<>|"#.contains(c) { '_' } else { c }
-    }).collect();
-    save_copy("Chapters", &format!("章节-{name}"), "txt", text.as_bytes())
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    if unsafe { MoveFileW(wide(tmp).as_ptr(), wide(path).as_ptr()) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 fn save_copy(folder: &str, stem: &str, ext: &str, bytes: &[u8]) -> Result<serde_json::Value, String> {
@@ -292,19 +296,7 @@ fn save_copy(folder: &str, stem: &str, ext: &str, bytes: &[u8]) -> Result<serde_
         };
         let written = file.write_all(bytes).and_then(|_|file.sync_all());
         drop(file);
-        let result = written.and_then(|_| {
-            // Publish the complete copy without replacing any existing file.
-            #[link(name = "kernel32")]
-            unsafe extern "system" {
-                fn MoveFileW(from: *const u16, to: *const u16) -> i32;
-            }
-            use std::os::windows::ffi::OsStrExt;
-            let wide = |p: &Path| p.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
-            if unsafe { MoveFileW(wide(&tmp).as_ptr(), wide(&path).as_ptr()) } == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
+        let result = written.and_then(|_| publish_new(&tmp, &path));
         let _ = fs::remove_file(&tmp);
         result.map_err(|e|format!("保存失败：{e}"))?;
         return Ok(serde_json::json!({"path":path,"selected":reveal_file(&path)}));

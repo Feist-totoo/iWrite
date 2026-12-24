@@ -11,6 +11,7 @@ async function upgrade(){
      if(i===0){
        await p.click('[data-act=begin]');await p.fill('#bookname','迁移验证');await p.click('button.submit')
      }else{
+       if(i===1)await p.getByRole('button',{name:'迁移并打开'}).click()
        await p.waitForSelector('#body')
        assert.equal(await p.inputValue('#body'),i===1?'旧版测试文稿':'旧版测试文稿更新')
        assert.equal(await p.locator('#tree .chapter').count(),1)
@@ -24,7 +25,7 @@ async function upgrade(){
      }
      if(i<2){
        await p.fill('#body',i===0?'旧版测试文稿':'旧版测试文稿更新')
-       await p.waitForFunction(()=>document.querySelector('#saved').textContent.includes('已加密'))
+       await p.waitForFunction(label=>document.querySelector('#saved').textContent.includes(label),i===0?'已加密':'已保存 TXT')
      }
    }finally{await app.close()}
  }

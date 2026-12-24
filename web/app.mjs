@@ -11,10 +11,12 @@ import {makeShelf} from './shelf.mjs'
 import {makeBrowser,coverOptions,bindCoverPhoto} from './browse.mjs'
 import {bindPress} from './press.mjs'
 import {makeScrollRail} from './scroll.mjs'
+import {windowsDrafts} from './drafts.mjs'
 import {poster,draftArchive} from './export.mjs'
 
 const $=s=>document.querySelector(s)
 const android=window.AndroidInk, desktop=window.desktop
+const drafts=desktop?.saveDrafts?windowsDrafts(desktop):null
 const editor=$('#body'),title=$('#title'),dlg=$('dialog')
 const refreshRail=makeScrollRail(editor,$('#scrollRail'))
 const narrow=()=>matchMedia('(max-width:760px)').matches
@@ -121,26 +123,49 @@ function confirmBox(label,info,action,ok='确定'){
 function status(){
   const el=$('#saved')
   el.className=''
-  el.innerHTML=dirty!==persisted?'保存中…':icon('check')+'已加密保存'
+  el.innerHTML=dirty!==persisted?'保存中…':icon('check')+(drafts?'已保存 TXT':'已加密保存')
 }
 function changed(){
   dirty++;status();clearTimeout(saveTimer)
   saveTimer=setTimeout(()=>attempt(flush),400)
   deadline??=setTimeout(()=>attempt(flush),2200)
 }
-async function flush(){
+function draftNotice(change){
+  if(!change)return
+  if(change.branches)toast('TXT 与应用同时有修改，已保留分支，请对比合并')
+  else if(change.missing)toast('已从恢复快照补回 '+change.missing+' 个缺失的 TXT')
+  else if(change.updated)toast('已读入 '+change.updated+' 个外部修改的 TXT')
+}
+let scanDrafts=false
+async function flush(scan=false){
+  if(drafts&&scan===true)scanDrafts=true
   clearTimeout(saveTimer);clearTimeout(deadline);deadline=null
-  if(writing)await writing
-  while(db&&dirty!==persisted){
+  while(db&&(writing||dirty!==persisted||scanDrafts)){
     if(writing){await writing;continue}
-    const target=dirty
     writing=(async()=>{
       try{
-        const raw=await pack(keys,db)
-        await api.write(raw)
-        persisted=target;status()
+        for(let retry=0;;retry++){
+          if(scanDrafts){
+            scanDrafts=false
+            const change=await drafts.refresh(db)
+            if(change){dirty++;render();draftNotice(change)}
+          }
+          if(dirty===persisted){status();break}
+          const target=dirty
+          try{
+            if(drafts)await drafts.save(keys,db)
+            else await api.write(await pack(keys,db))
+          }catch(e){
+            if(e.message!=='TXT_CHANGED'||retry>=2)throw e
+            scanDrafts=true
+            continue
+          }
+          persisted=target;status()
+          break
+        }
       }catch(e){
         $('#saved').className='danger';$('#saved').textContent='保存失败 · 点击重试'
+        if(drafts)throw Error(e.message==='TXT_CHANGED'?'外部编辑器正在写入，请稍后重试':e.message)
         throw Error(e.message?.includes('24 MB')?e.message:'保存失败，请检查磁盘空间，先别退出')
       }
     })()
@@ -151,7 +176,7 @@ function splash(body){
   $('#start').innerHTML='<div class="welcome"><div class="land"></div><div class="intro">'+body+'</div></div>'
 }
 function welcome(){
-  splash('<div class="welcome-hero"><img class="welcome-mark" src="mark.svg" alt=""><h1>想要写作</h1><p class="welcome-sub">在本机写作，电脑和手机可通过局域网同步</p><div class="pills"><span>离线优先</span><span>本地加密</span><span>多端直连</span></div></div>'+
+  splash('<div class="welcome-hero"><img class="welcome-mark" src="mark.svg" alt=""><h1>想要写作</h1><p class="welcome-sub">在本机写作，电脑和手机可通过局域网同步</p><div class="pills"><span>离线优先</span><span>'+(drafts?'TXT 明文存稿':'本地加密')+'</span><span>多端直连</span></div></div>'+
     choice('pen','开始写第一本书','新手 · 输入书名，自动创建第一卷和第一章','begin')+
     choice('book','导入已有书稿','从其他软件迁移 · Word、TXT 或整个文件夹','expert')+
     (android?choice('sync','连接电脑书库','扫描电脑二维码，输入同步密码','pair'):'')+
@@ -166,10 +191,12 @@ async function localKey(wrapped=''){
  }
  throw Error('请在 Windows 或 Android 应用内打开书库')
 }
-async function saveLocal(vault){
+async function saveLocal(vault,migrating=false){
  const {secret,wrapped}=await localKey()
  const k={...await derive(secret),wrapped}
- await api.write(await pack(k,vault))
+ if(drafts)await drafts.open(k,vault,{recovery,migrating})
+ else await api.write(await pack(k,vault))
+ recovery=false
  enter(vault,k)
 }
 async function setup(kind){
@@ -203,14 +230,30 @@ async function unlock(raw,prev=false,restore=false){
  const open=async pass=>{
    const state=await unpack(pass,raw)
    if(prev||restore){state.vault.device=uid();state.vault.sync=null}
-   if(wrapped&&!restore){
-     state.keys.wrapped=wrapped
-     if(prev){recovery=true;await api.write(await pack(state.keys,state.vault))}
-     enter(state.vault,state.keys)
-   }else{
-     recovery=prev
-     await saveLocal(state.vault)
+   const migrating=drafts&&!restore&&!prev&&state.vault.txtFormat!==1&&state.vault.rows.some(r=>r.kind==='chapter'&&!r.gone)
+   const start=async()=>{
+     if(wrapped&&!restore){
+       state.keys.wrapped=wrapped
+       let change
+       if(drafts)change=await drafts.open(state.keys,state.vault,{recovery:prev,migrating})
+       else if(prev){recovery=true;await api.write(await pack(state.keys,state.vault))}
+       enter(state.vault,state.keys)
+       draftNotice(change)
+     }else{
+       recovery=prev
+       await saveLocal(state.vault,migrating)
+     }
    }
+   if(migrating){
+     splash('<h1>改用 TXT 保存正文</h1><p>每章一个 UTF-8 文件，按书籍和分卷整理。能访问这个目录的人也能阅读正文。</p>'+
+       '<p>%LOCALAPPDATA%\\YinmoWriter\\书稿</p><p>原加密书库会单独保留。以后启动直接打开，无需再次确认。</p>'+
+       '<form>'+submit('迁移并打开')+'</form>'+link('打开书稿目录','draftFolder'))
+     wire($('#start form'),start)
+   }else if(drafts){
+     try{await start()}catch(e){
+       splash('<h1>无法打开书稿</h1><p>'+esc(e.message)+'</p>'+link('打开书稿目录','draftFolder')+link('重试','boot'))
+     }
+   }else await start()
  }
  if(wrapped){
    try{await open((await localKey(wrapped)).secret);return}
@@ -638,7 +681,7 @@ function menu(r){
   modal(kindName[r.kind]+'管理','<p>'+esc(r.title)+'</p>'+(r.intro?'<div class="intro-preview">'+esc(r.intro)+'</div>':'')+'<div class="menu">'+
     btn('chapter',(r.intro?'编辑':'添加')+'简介','editIntro')+
     (r.kind==='book'?btn('image','编辑封面','editCover'):'')+
-    (r.kind==='chapter'&&(desktop?.revealChapter||android?.revealChapter)?btn('folder','在文件管理器中打开','revealChapter'):'')+
+    (r.kind==='chapter'&&(drafts||android?.revealChapter)?btn('folder','在文件管理器中打开','revealChapter'):'')+
     (next?btn('plus','新建'+kindName[next],'add'):'')+btn('pen','重命名','rename')+
     (r.parent?btn('volume',next?'移动到其他书籍':'移动到其他分卷','transfer'):'')+
     (idx>0?btn('up','上移','up'):'')+(idx<sib.length-1?btn('down','下移','down'):'')+
@@ -782,16 +825,22 @@ function focus(on){
   document.body.classList.toggle('focus',on);$('#exitFocus').hidden=!on
   if(on){chat.hide();$('#tour').hidden=true;hideNotes();$('#findbar').hidden=true;editor.focus()}
 }
-function revealChapter(r){
-  const where=android?'下载/想要写作（Android 9 手动选位置）':'本机的想要写作目录'
-  confirmBox('在文件管理器中打开','将「'+r.title+'」另存为明文 TXT，放在'+where+'。副本会保留，修改不会写回书库。',async()=>{
+async function draftFolder(){
+  const result=await desktop.revealDraft()
+  if(!result.selected)modal('书稿目录',field('文件夹','draftPath',result.path,'text','readonly'))
+}
+async function revealChapter(r){
+  if(drafts){
+    close()
+    await flush(true)
+    const result=await desktop.revealDraft(drafts.pathFor(r.id))
+    if(!result.selected)modal('章节文件',field('文件位置','chapterPath',result.path,'text','readonly'))
+    return
+  }
+  confirmBox('在文件管理器中打开','将「'+r.title+'」另存为明文 TXT，放在下载/想要写作（Android 9 手动选位置）。副本会保留，修改不会写回书库。',async()=>{
     const chapter=byId(r.id)
     if(!visible(chapter)||chapter.kind!=='chapter')throw Error('该章节已移除')
-    const text=txt(rows,chapter)
-    if(android)return android.revealChapter(chapter.title,text)
-    const result=await desktop.revealChapter(chapter.title,text)
-    if(!result.selected)modal('章节副本已保存','<p>文件管理器未能自动定位，请复制路径打开。</p>'+field('文件位置','chapterPath',result.path,'text','readonly'))
-    else toast('已定位章节副本 · TXT 未加密')
+    android.revealChapter(chapter.title,txt(rows,chapter))
   },'保存并打开')
 }
 async function exportData(r,image=false){
@@ -808,7 +857,7 @@ async function backupZip(){
   try{
     if(dlg.open)close()
     toast('正在打包全部存稿…')
-    await flush()
+    await flush(true)
     const {count,branches,data}=draftArchive(rows,db.rows)
     const d=new Date(),two=n=>String(n).padStart(2,'0')
     const stamp=d.getFullYear()+two(d.getMonth()+1)+two(d.getDate())+'-'+two(d.getHours())+two(d.getMinutes())+two(d.getSeconds())
@@ -821,7 +870,7 @@ async function backupZip(){
 }
 function exportDialog(r=current()){
   const list=r?byKey(r):[]
-  modal('导出','<p>TXT 和图片是明文副本，请选择可信位置。</p>'+
+  modal('导出',(drafts?choice('folder','打开书稿目录','按书籍 / 分卷保存，每章一个明文 TXT','draftFolder'):'')+'<p>TXT 和图片是明文副本，请选择可信位置。</p>'+
     (r?.kind==='chapter'?choice('image','本章长图 · PNG','过长时分图保存为 ZIP','long'):'')+
     list.map((n,i)=>choice('export',({chapter:'本章',volume:'本卷',book:'整本书'})[n.kind]+' · TXT',n.title,'txt'+i)).join('')+
     (desktop?.backupZip?choice('export','一键备份全部存稿 · ZIP','明文 TXT，按书籍、分卷、章节整理，完成后定位文件','backupZip'):'')+
@@ -927,6 +976,7 @@ function backup(){
    const pass=$('#backupPwd').value,form=$('#dialog form')
    if(pass.trim().length<10||pass!==$('#backupRepeat').value)throw Error('口令至少 10 位，两次输入须一致')
    const k=await derive(pass)
+   if(drafts)await flush(true)
    const raw=await pack(k,{...db,sync:null,device:uid()})
    if(form===$('#dialog form')&&await api.export('想要写作书库-'+new Date().toISOString().slice(0,10)+'.ym',new TextEncoder().encode(raw))){close();toast('备份已保存')}
  })
@@ -979,6 +1029,7 @@ bindPress({
 const {guide,tour,volume}=manualUI({$,modal,esc,close,link})
 
 const actions={
+  draftFolder,
   goChat:chat.show,goAssistant:()=>chat.openKind("assistant"),goRole:()=>chat.openKind("role"),folder:()=>folder(),chat:chat.toggle,aiSettings:chat.settings,
   begin:()=>setup('new'),expert:()=>setup('expert'),pair:()=>setup('pair'),boot,welcome,
   previous:async()=>{const raw=await api.read(true);if(raw)confirmBox('恢复上次存档','解锁成功后将替换当前存档，并关闭同步。仅在当前书库无法打开时使用。',()=>unlock(raw,true),'继续恢复');else toast('暂无上次存档')},
@@ -1031,7 +1082,7 @@ document.addEventListener('click',e=>{
 dlg.addEventListener('close',()=>{if(!dlg.open){activeAction={};$('#dialog').replaceChildren();delete dlg.dataset.sync}})
 dlg.addEventListener('cancel',e=>{e.preventDefault();close()})
 $('#exitFocus').onclick=()=>focus(false)
-$('#saved').onclick=()=>attempt(flush)
+$('#saved').onclick=()=>attempt(()=>flush(true))
 $('#upload').onchange=e=>{const selected=Array.from(e.target.files);e.target.value='';attempt(()=>files(selected))}
 $('#restore').onchange=e=>attempt(async()=>{
   const file=e.target.files[0];e.target.value=''
@@ -1095,7 +1146,7 @@ window.addEventListener('keydown',e=>{
   }
   if(!e.ctrlKey||e.altKey)return
   const k=e.key.toLowerCase()
-  const fn={s:flush,n:()=>current()?create('chapter',current().parent):createMenu(),f:e.shiftKey?format:actions.search,
+  const fn={s:()=>flush(true),n:()=>current()?create('chapter',current().parent):createMenu(),f:e.shiftKey?format:actions.search,
     z:e.target===editor&&undoLayout?.after===editor.value?undo:null}[k]
   if(fn){e.preventDefault();attempt(fn)}
 })
@@ -1135,11 +1186,17 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){window.pau
 window.addEventListener('blur',window.pauseInk)
 if(desktop){
   document.body.classList.add('has-win')
+  if(drafts)window.addEventListener('focus',()=>{if(db)attempt(()=>flush(true))})
   $('#windows').innerHTML=compact('minus','最小化','win-min')+compact('max','最大化或还原','win-max')+compact('close','关闭窗口','win-close')
   desktop.onSync((nonce,box)=>{
     if(!db?.sync||suspended)return null
     const account=db.sync
-    const task=serial.then(()=>{if(!account||db.sync!==account||suspended)return null;return receive(account,nonce,box,commit,db.times)})
+    const task=serial.then(async()=>{
+      if(!account||db.sync!==account||suspended)return null
+      if(drafts)await flush(true)
+      if(db.sync!==account||suspended)return null
+      return receive(account,nonce,box,commit,db.times)
+    })
     serial=task.catch(()=>{})
     return task.catch(()=>null)
   })

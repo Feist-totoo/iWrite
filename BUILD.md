@@ -41,6 +41,8 @@ WebView2 宿主在未设置测试环境变量时默认关闭调试端口；端�
 node tools/desktop-check.cjs "$PWD\dist\Writing\想要写作.exe"
 node tools/shelf-check.cjs "$PWD\dist\Writing\想要写作.exe"
 node tools/migrate-v10-check.cjs "$PWD\dist\Writing\想要写作.exe"
+node tools/context-check.cjs "$PWD\dist\Writing\想要写作.exe"
+node tools/txt-check.cjs "<旧版加密书库程序路径>" "$PWD\dist\Writing\想要写作.exe"
 ```
 
 ## Android 构建

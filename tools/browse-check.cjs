@@ -92,7 +92,7 @@ const test=async()=>{
    assert.equal(await p.inputValue('#filter'),'')
    await p.click('#nav [data-act=switchBooks]')
    await screen('center')
-   await p.waitForFunction(()=>document.querySelector('#saved').textContent.includes('已加密'))
+   await p.waitForFunction(()=>document.querySelector('#saved').textContent.includes('已保存 TXT'))
    await app.close()
    app=await launch();p=app.page;init()
    await p.waitForSelector('#switcher')
