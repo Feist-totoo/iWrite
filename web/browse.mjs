@@ -1,52 +1,5 @@
 import {indexBooks,sortBooks,jacket} from './shelf.mjs'
 import {icon,button} from './icons.mjs'
-import {validCoverImage} from './core.mjs'
-
-const covers=['纯字','松山','灯塔','电车','雪狐','云帆','秋亭','月城','春湖','夜读']
-export const coverOptions=chosen=>'<fieldset class="covers"><legend>封面</legend>'+covers.map((name,index)=>{
- const i=index===0?null:index-1
- return '<label title="'+name+'"><input type="radio" name="cover" aria-label="'+name+'" value="'+(i??'')+'" '+(i===chosen?'checked':'')+'>'+jacket(i,name)+'</label>'
-}).join('')+'</fieldset><div class="cover-local"><label '+(validCoverImage(chosen)?'':'hidden')+'>'+
- '<input type="radio" name="cover" aria-label="我的图片" value="photo" '+(validCoverImage(chosen)?'checked':'')+'>'+
- '<img class="jacket" alt="" '+(validCoverImage(chosen)?'src="'+chosen+'"':'')+'></label>'+
- '<input type="file" hidden id="coverFile" accept="image/jpeg,image/png,image/webp">'+
- '<button type="button" class="link" id="choosePicture">从本机选图</button><small>居中裁切，随书库同步</small></div>'
-
-async function coverPhoto(file){
- if(file.size>12*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))
-   throw Error('请选择 12 MB 以内的 JPG、PNG 或 WebP 图片')
- const bitmap=await createImageBitmap(file).catch(()=>{throw Error('无法读取图片')})
- try{
-   const canvas=document.createElement('canvas'),side=Math.min(bitmap.width,bitmap.height)
-   for(const size of [480,360,256]){
-     canvas.width=canvas.height=Math.min(side,size)
-     const ctx=canvas.getContext('2d')
-     ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
-     ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,canvas.width,canvas.height)
-     const src=canvas.toDataURL('image/jpeg',.8)
-     if(validCoverImage(src))return src
-   }
-   throw Error('图片压缩失败，请换一张图片')
- }finally{bitmap.close()}
-}
-export function bindCoverPhoto(form,attempt){
- const input=form.querySelector('#coverFile'),button=form.querySelector('#choosePicture')
- const save=form.querySelector('[type=submit]'),custom=form.querySelector('.cover-local label')
- button.onclick=()=>input.click()
- input.onchange=()=>attempt(async()=>{
-   const file=input.files[0]
-   if(!file)return
-   input.value=''
-   save.disabled=button.disabled=true
-   try{
-     const src=await coverPhoto(file)
-     if(!form.isConnected)return
-     custom.querySelector('img').src=src
-     custom.hidden=false
-     custom.querySelector('input').checked=true
-   }finally{save.disabled=button.disabled=false}
- })
-}
 
 export function makeBrowser(root,{rows,db,esc,rowCount,open,create,manage,home,changed}){
  const $=s=>root.querySelector(s)
@@ -67,7 +20,7 @@ export function makeBrowser(root,{rows,db,esc,rowCount,open,create,manage,home,c
    const q=search.value.trim().toLowerCase()
    $('.book-results').innerHTML=list.map(({row,cover,chapters,words},i)=>{
      if(q&&!(row.title+' '+(row.intro||'')).toLowerCase().includes(q))return ''
-     return '<button data-open="'+i+'" data-book-id="'+row.id+'">'+(cover==null?'':jacket(cover))+'<span>'+esc(row.title)+'<small>'+chapters+' 章 · '+words.toLocaleString()+' 字</small></span>'+icon('right')+'</button>'
+     return '<button data-open="'+i+'" data-book-id="'+row.id+'">'+(typeof cover==='string'?jacket(cover):'')+'<span>'+esc(row.title)+'<small>'+chapters+' 章 · '+words.toLocaleString()+' 字</small></span>'+icon('right')+'</button>'
    }).join('')||'<p>没有找到匹配的书籍</p>'
  }
  function pick(i){
@@ -94,7 +47,7 @@ export function makeBrowser(root,{rows,db,esc,rowCount,open,create,manage,home,c
        card.className='manuscript'
        const desc=row.intro||last?.title||'还没有章节'
        const title=esc(row.title)
-       card.innerHTML=jacket(cover,title)+(cover==null?'':'<b>'+title+'</b>')+'<span class="blurb">'+esc(desc.slice(0,180))+
+       card.innerHTML=jacket(cover,title)+(typeof cover==='string'?'<b>'+title+'</b>':'')+'<span class="blurb">'+esc(desc.slice(0,180))+
         '</span><span class="book-stats"><span>'+chapters+' 章 · '+words.toLocaleString()+' 字</span>'+icon('go')+'</span>'
        wall.append(card)
      }

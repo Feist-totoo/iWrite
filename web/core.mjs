@@ -1,3 +1,5 @@
+import {validBold,remapBold} from './formatting.mjs'
+export {typeset} from './formatting.mjs'
 const utf = new TextEncoder()
 const dec = new TextDecoder('utf-8',{fatal:true})
 const random = n => crypto.getRandomValues(new Uint8Array(n))
@@ -10,7 +12,6 @@ export function b64(data) {
 }
 export const un64 = s => Uint8Array.from(atob(s), c=>c.charCodeAt(0))
 export const count = s => (s.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]|[\p{Script=Latin}\d]+|[^\s\p{P}\p{S}\p{M}]/gu)||[]).length
-export const typeset = s => s.split(/\r\n?|\n/).map(p=>p.trim()).filter(Boolean).map(p=>'　　'+p).join('\n\n')
 export const ipOK = ip => /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])){2}$/.test(ip) && ip!=='100.100.100.100'
 export function lanIP(ip){
  if(typeof ip!=='string'||!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip))return false
@@ -78,24 +79,19 @@ export function addBook(db,title,first=true){
   if(first)db.current=insert(db,'chapter','第一章',vol.id).id
   return vol
 }
-// The original 1.7.1 assigned artwork by position, without a separate choice flag.
+// Old cover numbers point to retired illustrations. Keep the rows readable.
 export function bookCover(row){
-  if(row.coverImage)return row.coverImage
-  if(row.cover==null)return null
-  return (row.coverChosen??(row.cover!==(row.order-1)%9))?row.cover:null
+  return row.coverImage || row.coverStyle || null
 }
 export const validCoverImage=src=>typeof src==='string'&&src.length<=96*1024&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(src)
 export function edit(db,row,changes,backup=false,resolve=false) {
   const now=Date.now()
-  if(row.kind==='book'){
-    if('cover' in changes)changes={...changes,coverChosen:changes.cover!=null}
-    else if('order' in changes&&row.cover!=null&&row.coverChosen==null)
-      changes={...changes,coverChosen:bookCover(row)!=null}
-  }
+  if(row.bold?.length&&'text' in changes&&changes.text!==row.text&&!('bold' in changes))
+    changes={...changes,bold:remapBold(row.text,changes.text,row.bold)}
   // Editing a remote head must not accidentally acknowledge our own competing edit.
   if(!resolve && db.rows.some(r=>r.id===row.id && r!==row && r.v[db.device]>(row.v[db.device]||0)))db.device=uid()
   if((backup||now-row.at>300000 || now-(row.history[0]?.at||0)>300000) && row.text && ('text' in changes || backup)){
-    row.history=[{at:now,text:row.text,title:row.title},...row.history].slice(0,6)
+    row.history=[{at:now,text:row.text,title:row.title,...(row.bold?.length?{bold:row.bold}:{})},...row.history].slice(0,6)
   }
   if(resolve){
     for(const r of db.rows.filter(r=>r.id===row.id && r!==row)){
@@ -117,9 +113,11 @@ export function validate(rows){
       (r.intro!=null&&(typeof r.intro!=='string'||r.intro.length>4000))||
       (r.cover!=null&&(!Number.isInteger(r.cover)||r.cover<0||r.cover>8))||
       (r.coverChosen!=null&&typeof r.coverChosen!=='boolean')||
+      (r.coverStyle!=null&&(r.kind!=='book'||!Number.isInteger(r.coverStyle)||r.coverStyle<0||r.coverStyle>3))||
       (r.coverImage!=null&&(r.kind!=='book'||!validCoverImage(r.coverImage)))||
       typeof r.text!=='string'||typeof r.title!=='string'||typeof r.gone!=='boolean'||!Number.isFinite(r.order)||!Number.isFinite(r.at)||
-      !Array.isArray(r.history)||r.history.some(h=>typeof h.text!=='string'||typeof h.title!=='string'||!Number.isFinite(h.at))||
+      (r.bold!=null&&(r.kind!=='chapter'||!validBold(r.bold,r.text)))||
+      !Array.isArray(r.history)||r.history.some(h=>typeof h.text!=='string'||!validBold(h.bold,h.text)||typeof h.title!=='string'||!Number.isFinite(h.at))||
       !r.v||!Object.keys(r.v).length||Object.entries(r.v).some(([k,n])=>!isId(k)||!Number.isSafeInteger(n)||n<1))fail()
     if(byId.has(r.id)&&byId.get(r.id).kind!==r.kind)fail()
     byId.set(r.id,r)

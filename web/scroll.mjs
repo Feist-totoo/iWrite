@@ -7,7 +7,7 @@ export function makeScrollRail(editor,rail){
    const max=editor.scrollHeight-editor.clientHeight
    rail.hidden=!editor.clientHeight||max<=1
    if(rail.hidden)return
-   rail.style.top=editor.offsetTop+'px'
+   rail.style.top=(editor.getBoundingClientRect().top-rail.offsetParent.getBoundingClientRect().top)+'px'
    const h=rail.clientHeight, size=Math.min(h,Math.max(42,h*editor.clientHeight/editor.scrollHeight))
    const ratio=Math.min(1,Math.max(0,editor.scrollTop/max))
    const top=(h-size)*ratio,percent=Math.round(ratio*100)

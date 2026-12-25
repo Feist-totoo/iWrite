@@ -671,7 +671,7 @@ article {
   min-width: 0;
   letter-spacing: .5px;
 }
-#body {
+:is(#body,#bodyInk) {
   display: block;
   width: 100%;
   min-height: 0;
@@ -1119,7 +1119,7 @@ dialog.sheet {
 
   #sheet { width: calc(100% - 2 * var(--margin, 20px)); padding-top: 18px; }
   #title { font-size: 21px; padding: 0 6%; line-height: 1.4; }
-  #body { padding-top: 18px; padding-bottom: calc(var(--sab) + 22vh); }
+  :is(#body,#bodyInk) { padding-top: 18px; padding-bottom: calc(var(--sab) + 22vh); }
   #meta { top: 8px; right: calc(14px + var(--sar)); }
   #words { font-size: 11px; padding: 4px 9px; }
 
@@ -1166,7 +1166,7 @@ dialog.sheet {
 
 @media (max-height: 500px) {
   #sheet { padding-top: 8px; }
-  #body { padding-top: 8px; }
+  :is(#body,#bodyInk) { padding-top: 8px; }
   #fab { display: none; }
   #title { font-size: 17px; }
   #meta { top: 2px; }

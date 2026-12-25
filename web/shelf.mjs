@@ -2,8 +2,7 @@ import {bookCover,validCoverImage} from './core.mjs'
 
 export function jacket(i,escapedTitle){
  if(validCoverImage(i))return '<img class="jacket artwork" alt="" draggable="false" src="'+i+'">'
- if(Number.isInteger(i))return '<span class="jacket artwork" aria-hidden="true" style="--x:'+(i%3)+';--y:'+Math.floor(i/3)+'"></span>'
- return '<span class="jacket lettering"><b>'+escapedTitle+'</b></span>'
+ return '<span class="jacket lettering paper-'+(i??0)+'"><b>'+escapedTitle+'</b></span>'
 }
 
 // The shelf only indexes live books, volumes and chapters. Writing stays in the vault.

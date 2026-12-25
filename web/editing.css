@@ -1,0 +1,74 @@
+/* The same four type treatments are used on the shelf and in the picker. */
+.lettering {position:relative;border-radius:2px}
+.paper-0 {background:#f5f2e9;color:#282824;box-shadow:inset 0 0 0 1px #28282412}
+.paper-1 {background:#25453e;color:#f4ebcf}
+.paper-1::before {content:"";position:absolute;inset:6%;border:1px solid #e2cf915c}
+.paper-2 {background:#243248;color:#f3f2ea}
+.paper-2::after {content:"";position:absolute;width:16%;height:1px;bottom:17%;background:#b5c8e4}
+.paper-3 {background:#e7c6af;color:#512f21}
+.paper-3::before {content:"";position:absolute;left:6%;height:100%;border-left:1px solid #75412642}
+.covers {margin:14px 0 0;border:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.covers legend,.crop-tip {color:var(--sub);font:13px/1.6 var(--sans)}
+.covers legend {padding-bottom:8px}
+.covers label {margin:0;text-align:center;position:relative;cursor:pointer;min-width:0}
+.covers small {display:block;margin-top:6px;font-size:12px}
+.covers input {position:absolute;inset:0;opacity:0;cursor:pointer;height:100%;z-index:1}
+.covers input:checked+.jacket {outline:2px solid var(--accent);outline-offset:2px}
+.covers input:focus-visible+.jacket {outline:3px solid var(--ink);outline-offset:2px}
+.covers .lettering {padding:8%;font:600 clamp(11px,3.4vw,15px)/1.4 var(--serif)}
+.covers .lettering b {-webkit-line-clamp:2}
+.cover-local,.cover-local label,.crop-tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cover-local {margin:14px 0 8px}
+.cover-local label {margin:0;cursor:pointer;color:var(--ink)}
+.cover-local input[type=radio] {width:16px!important;height:16px;accent-color:var(--btn)}
+.cover-local button {background:var(--base);font-size:14px}
+.crop-tools {margin:6px auto;flex-wrap:nowrap;max-width:340px;gap:4px}
+.crop-tools input {min-width:0;flex:1}
+.crop-tools button {padding:6px;font-size:13px}
+.crop canvas {display:block;margin:auto;width:min(100%,32vh,310px);aspect-ratio:1;touch-action:none;cursor:grab}
+.crop canvas:active {cursor:grabbing}
+
+article #meta {
+ position:static;display:flex;align-items:center;justify-content:space-between;
+ padding:3px calc(16px + var(--sar)) 3px calc(14px + var(--sal));border-bottom:1px solid var(--line);
+}
+#editbar {display:flex;align-items:center;gap:2px}
+#editbar button {padding:0;border-radius:5px;min-width:36px;min-height:32px}
+#editbar svg {width:18px;height:18px}
+#editbar [aria-pressed=true] {background:var(--ink);color:var(--paper)}
+#editbar button:disabled {opacity:.35;cursor:default}
+#words {max-width:42%;overflow:hidden;text-overflow:ellipsis;display:block;border:none;background:none;padding:0 2px}
+body.focus article #meta {display:none}
+#bodyFrame {position:relative;flex:1;min-height:0}
+#body,#bodyInk {
+ height:100%;padding-left:min(var(--indentLeft,0em),30%);padding-right:min(var(--indentRight,0em),30%);
+ white-space:pre-wrap;word-break:normal;tab-size:8;text-align:start;
+}
+#bodyInk {
+ position:absolute;top:0;left:0;pointer-events:none;user-select:none;overflow:hidden;color:var(--ink);
+}
+#bodyInk strong {font-weight:inherit;-webkit-text-stroke:.048em currentColor}
+#bodyFrame:has(#bodyInk:not([hidden])) #body {color:transparent;caret-color:var(--accent)}
+#bodyInk::after {content:"\200b"}
+.format-options {border:0;border-top:1px solid var(--line);padding:8px 0 2px;margin:20px 0 0;min-width:0}
+.format-options legend {font-size:14px;padding-right:10px;font-weight:600}
+.layout-grid {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.format-options label {margin:0;color:var(--ink)}
+.format-options input[type=number],.format-options select {margin-top:5px;padding:7px 10px;border-radius:5px}
+.layout-grid label:last-child {grid-column:1/-1}
+.format-options .flag {display:flex;align-items:center;gap:8px;min-height:33px;cursor:pointer}
+.format-options input[type=checkbox] {margin:0}
+@media(min-width:415px){
+ .flag-grid {display:grid;grid-template-columns:1fr 1fr}
+ .flag-grid .flag {white-space:nowrap}
+}
+@media(max-width:760px){
+ article #meta {padding:0 calc(12px + var(--sar)) 0 calc(5px + var(--sal))}
+ #editbar {gap:0}
+ #editbar button {min-width:clamp(34px,11vw,46px);min-height:40px}
+ #editbar svg {width:19px;height:19px}
+ #words {font-size:11px;min-width:0}
+}
+@media(max-height:480px){
+ #editbar button {min-height:32px}
+}

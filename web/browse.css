@@ -52,28 +52,14 @@
 }
 .s-details[open] {max-height:30vh;overflow:auto}
 .s-details[open]+.s-open {margin-top:10px}
-.covers {border:none;padding:0;margin:14px 0 0;display:grid;gap:7px;grid-template-columns:repeat(5,1fr)}
-.covers legend {color:var(--sub);font-size:13px;padding-bottom:6px}
-.cover-local {display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
-.cover-local label {width:52px}
-.cover-local small {color:var(--sub)}
-:is(.covers,.cover-local) label {margin:0;position:relative;cursor:pointer}
-:is(.covers,.cover-local) input[type=radio] {position:absolute;opacity:0;inset:0;cursor:pointer}
-:is(.covers,.cover-local) input:checked+.jacket {outline:3px solid var(--accent);outline-offset:1px}
-:is(.covers,.cover-local) input:focus-visible+.jacket {box-shadow:0 0 0 5px var(--ink)}
 .jacket {display:block;width:100%;aspect-ratio:1;border-radius:6px}
 .lettering {display:grid;place-items:center;text-align:center;white-space:normal;overflow:hidden}
 .lettering b {
  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;
  overflow-wrap:anywhere;text-wrap:balance;max-width:100%;letter-spacing:.04em
 }
-.covers .lettering {background:var(--base);font-size:13px}
-img.jacket {object-fit:cover;pointer-events:none}
-span.jacket.artwork {
- background-image:url(covers.webp);background-size:306% 306%;
- background-position:calc(0.5% + var(--x) * 49.5%) calc(0.5% + var(--y) * 49.5%)
-}
 
+img.jacket {object-fit:cover;pointer-events:none}
 /* A second, spatial index. Title-bar controls stay native to the Windows shell. */
 body.browsing main,body.browsing:not(.has-win) header,body.browsing header>:not(#windows) {display:none}
 body.has-win.browsing header {background:var(--side);height:36px;justify-content:flex-end;border:0;box-shadow:none;padding:0;margin:0}
@@ -106,7 +92,7 @@ body.browsing #windows button {height:36px}
 .manuscript[aria-current=true] {z-index:2;box-shadow:0 .05em .18em #0003}
 .manuscript .jacket {border-radius:.04em}
 .manuscript .lettering {
- background:var(--paper);padding:.07em;aspect-ratio:1/1.14;margin-bottom:.065em
+ padding:.07em;aspect-ratio:1/1.14;margin-bottom:.065em
 }
 .manuscript .lettering b {font:600 max(16px,.102em)/1.55 var(--serif)}
 .manuscript>b,.manuscript .blurb {
