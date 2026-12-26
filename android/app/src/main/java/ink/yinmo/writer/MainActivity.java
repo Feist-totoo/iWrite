@@ -3,6 +3,7 @@ package ink.yinmo.writer;
 import android.app.Activity;
 import android.content.*;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.*;
@@ -144,11 +145,19 @@ public class MainActivity extends Activity {
         super.onAttachedToWindow();
         if(viewport!=null)viewport.requestApplyInsets();
     }
+    @Override public void onConfigurationChanged(Configuration config){
+        super.onConfigurationChanged(config);
+        if(viewport!=null)viewport.requestApplyInsets();
+        pushInsets();
+    }
     static int toCssPx(int px,float density){return px>0?(int)Math.ceil(px/density):0;}
     void pushInsets(){
         runOnUiThread(()->{
             if(!pageReady||page==null||isDestroyed())return;
-            String js="(function(t,b,l,r,ime){var d=document.documentElement,s=d.style;s.setProperty('--sat',t+'px');s.setProperty('--sab',b+'px');s.setProperty('--sal',l+'px');s.setProperty('--sar',r+'px');d.classList.toggle('ime-open',!!ime);if(window.applyInsets)window.applyInsets(t,b,l,r,!!ime);})("+insetTop+","+insetBottom+","+insetLeft+","+insetRight+","+(imeOpen?"true":"false")+");";
+            Configuration config=getResources().getConfiguration();
+            boolean keyboard=config.keyboard==Configuration.KEYBOARD_QWERTY
+                    &&config.hardKeyboardHidden!=Configuration.HARDKEYBOARDHIDDEN_YES;
+            String js="(function(t,b,l,r,ime,keyboard){var d=document.documentElement,s=d.style;s.setProperty('--sat',t+'px');s.setProperty('--sab',b+'px');s.setProperty('--sal',l+'px');s.setProperty('--sar',r+'px');d.classList.toggle('ime-open',!!ime);if(window.applyInsets)window.applyInsets(t,b,l,r,!!ime,keyboard);})("+insetTop+","+insetBottom+","+insetLeft+","+insetRight+","+(imeOpen?"true":"false")+","+keyboard+");";
             page.evaluateJavascript(js,null);
         });
     }
@@ -435,6 +444,34 @@ public class MainActivity extends Activity {
             busy=false;
             call("window.syncFinish?.("+JSONObject.quote(result)+","+JSONObject.quote(err)+")");
         }
+    }
+    // Some Android WebViews deliver modified letters as IME events. Forward
+    // only app commands, leaving typing, selection, AltGr and clipboard to the OS.
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        int flags=KeyEvent.normalizeMetaState(event.getMetaState());
+        if(pageReady && event.getAction()==KeyEvent.ACTION_DOWN
+            && (flags & KeyEvent.META_CTRL_ON)!=0
+            && (flags & (KeyEvent.META_ALT_ON|KeyEvent.META_META_ON))==0){
+            boolean shifted=(flags & KeyEvent.META_SHIFT_ON)!=0;
+            String key=switch(event.getKeyCode()){
+                case KeyEvent.KEYCODE_E -> shifted?"e":null;
+                case KeyEvent.KEYCODE_D -> shifted?"d":null;
+                case KeyEvent.KEYCODE_M -> shifted?"m":null;
+                case KeyEvent.KEYCODE_B -> shifted?"b":null;
+                case KeyEvent.KEYCODE_S -> shifted?null:"s";
+                case KeyEvent.KEYCODE_N -> shifted?null:"n";
+                case KeyEvent.KEYCODE_F -> "f";
+                case KeyEvent.KEYCODE_SLASH -> shifted?null:"/";
+                case KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.KEYCODE_PAGE_UP -> shifted?null:"PageUp";
+                case KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.KEYCODE_PAGE_DOWN -> shifted?null:"PageDown";
+                default -> null;
+            };
+            if(key!=null){
+                if(event.getRepeatCount()==0)call("window.tabletShortcut?.("+JSONObject.quote(key)+","+shifted+")");
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
     @Override public void onBackPressed(){call("window.backAction?.()");}
     @Override protected void onPause(){paused=System.currentTimeMillis();call("window.pauseInk?.()");super.onPause();}

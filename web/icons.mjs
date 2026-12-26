@@ -55,6 +55,7 @@ const paths={
   shield:'M12 3L4 6.5V12c0 4.8 3.4 8.7 8 9.8 4.6-1.1 8-5 8-9.8V6.5L12 3ZM9.5 12.2L11.2 14L15 10',
   spark:'M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8Z',
   device:'M7 4H17A2 2 0 0 1 19 6V18A2 2 0 0 1 17 20H7A2 2 0 0 1 5 18V6A2 2 0 0 1 7 4ZM11 17H13',
+  keyboard:'M2 5H22V19H2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',
   key:'M15 7a4 4 0 1 1-7.5 2H2v4h3v3h3v-3h2.5A4 4 0 0 1 15 7ZM15.5 7h.1'
 }
 export const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="'+(name==='more'||name==='dots'?3.3:1.85)+'" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'

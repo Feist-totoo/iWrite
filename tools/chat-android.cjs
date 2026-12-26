@@ -78,7 +78,7 @@ async function main(){
      console.log('PASS Mobile: restart, role, chat, credential removal, manual')
    }
    if(task==='pick'){
-     await act('tools');await act('folder');await act('chooseDir')
+     await act('tools');await act('importMenu');await act('folder');await act('chooseDir')
    }
    if(task==='verify'){
      await until('!!document.querySelector("#batch")');await screen('preview')

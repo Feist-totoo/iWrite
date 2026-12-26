@@ -32,7 +32,7 @@ async function main(){
      await run('document.querySelector("form").requestSubmit()')
      for(let tries=0;tries<60 && await run('document.querySelector("main").hidden');tries++)await wait(200)
      await set('body','南方的夏天来得很慢。\\n海风吹进来，门上的风铃轻轻响了两声。'.replace('\\n','\n'))
-     await act('tools');await act('format');await wait(1100)
+     await run('document.querySelector("[data-edit=format]").click()');await wait(1100)
    }
    if(task==='export'||task==='png'){await act('export');await act(task==='png'?'long':'txt2');await wait(500)}
    if(task==='sync'){await act('sync')}
@@ -73,19 +73,19 @@ async function main(){
    }
    if(task==='features'){
      const check=async expr=>{if(!await run(expr))throw Error(expr)}
-     await act('tools');await act('people')
+     await act('tools');await run('document.querySelector("dialog [data-act=notes]").click()')
      await check('document.querySelector("#notes").offsetWidth>0')
      await act('addNote');await set('noteName','林溪')
      await run('document.querySelector("dialog form").requestSubmit()');await wait(300)
      await run('document.querySelector("#notes .put").click()')
      await check('document.querySelector("#body").value.includes("林溪")')
      await act('stats');await act('track')
-     await act('tools');await act('materials');await act('addNote')
+     await act('tools');await run('document.querySelector("dialog [data-act=notes]").click()');await act('materials');await act('addNote')
      await set('noteName','地点');await set('noteText','南岸')
      await run('document.querySelector("dialog form").requestSubmit()');await wait(300)
      await run('document.querySelector("#notes .put").click()')
      await act('stats');await check('document.querySelector("#net").textContent==="+2 字"')
-     await act('reset');await act('stop')
+     await act('reset');await act('go');await act('stop')
      for(const k of ['paper','yellow','green','dark']){
        await act('tools');await act('themes');await act(k)
        await check('document.documentElement.dataset.skin==="'+k+'"')
@@ -94,7 +94,7 @@ async function main(){
    }
    if(['drawer','paneltools','right'].includes(task)){
      if(task==='drawer')await act('panel')
-     else{await act('tools');if(task==='right')await act('people')}
+     else{await act('tools');if(task==='right')await run('document.querySelector("dialog [data-act=notes]").click()')}
      await wait(400)
      const png=await send('Page.captureScreenshot',{format:'png'})
      fs.writeFileSync('test-results/'+task+'.png',Buffer.from(png.data,'base64'))

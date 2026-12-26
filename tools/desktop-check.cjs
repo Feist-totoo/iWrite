@@ -22,7 +22,8 @@ async function run() {
     p.on('console', c => { if (c.type() === 'error') { consoleErrors.push(c.text()); console.log('console error:', c.text().slice(0, 210)) } })
 
     const act = async s => {
-      if (['format', 'undo', 'tune', 'focus'].includes(s)) await p.click('[data-act=tools]')
+      if (['format', 'undo'].includes(s)) return p.click('[data-edit="'+s+'"]')
+      if (['tune', 'focus'].includes(s)) await p.click('[data-act=tools]')
       return p.locator('[data-act="' + s + '"]:visible').first().click()
     }
     const shot = async n => p.screenshot({ path: path.join(output, n + '.png') })
@@ -48,7 +49,8 @@ async function run() {
 
     await act('tools')
     await shot('wv2-tools')
-    await act('people')
+    await p.keyboard.press('Escape')
+    await act('notes')
     await act('addNote')
     await p.fill('#noteName', '阿澄')
     await p.focus('#shortcut')
@@ -85,7 +87,7 @@ async function run() {
     assert.ok((await p.inputValue('#body')).startsWith('阿澄北海'))
     await p.click('#words')
     assert.equal(await p.innerText('#net'), '+4 字')
-    await act('reset')
+    await act('reset');await act('go')
     assert.equal(await p.innerText('#net'), '0 字')
     await act('stop')
     await act('hideNotes')

@@ -17,7 +17,7 @@ export class History {
      last.after=after
      last.at=now
    }else{
-     this.past.push({before,after,at:now})
+     this.past.push({before,after,type,at:now})
    }
    this.group=canGroup&&!(typing&&sentence.test(after.text[after.end-1]))?type:null
    // Strings are shared between adjacent undo entries. Bound large manuscripts.
@@ -106,7 +106,7 @@ export function makeEditing(editor,bar,ink,{options,save,search,toast}){
    override=pending=composition=null
    paint()
  }
- function apply(state,backup=false){
+ function apply(state,backup=false,formatOnly=false){
    const diff=text!==state.text
    text=state.text;bold=state.bold
    if(editor.value!==text)editor.value=text
@@ -114,13 +114,14 @@ export function makeEditing(editor,bar,ink,{options,save,search,toast}){
    editor.setSelectionRange(state.start,state.end)
    editor.scrollTop=state.scroll
    paint()
-   save({text,bold},backup,diff)
+   save({text,bold},backup,diff,formatOnly)
  }
  function step(redo=false){
    if(composition)return
+   const formatOnly=(redo?history.future:history.past).at(-1)?.type==='format'
    const state=history.step(redo)
    override=pending=null
-   if(state)apply(state)
+   if(state)apply(state,false,formatOnly)
  }
  function toggle(){
    if(composition)return
@@ -142,7 +143,7 @@ export function makeEditing(editor,bar,ink,{options,save,search,toast}){
    if(before===after)return toast('无需调整')
    override=null
    history.record(before,after,'format')
-   apply(after,true)
+   apply(after,true,true)
    toast('已排版，可撤回')
  }
  // Programmatic insertion has no native caret scrolling in several WebViews.
@@ -208,7 +209,14 @@ export function makeEditing(editor,bar,ink,{options,save,search,toast}){
    pending=capture()
  })
  editor.addEventListener('input',e=>{
-   if(composition)return
+   if(composition){
+     // Android keyboards may leave a suggestion underline on a committed word.
+     // Real pre-edit events use insertCompositionText. Hardware insertText /
+     // delete events explicitly marked non-composing must still be saved.
+     if(e.isComposing||!['insertText','insertLineBreak','deleteContentBackward','deleteContentForward'].includes(e.inputType))return
+     pending=composition
+     composition=null
+   }
    if(/^history(Undo|Redo)$/.test(e.inputType)){
      editor.value=text
      step(e.inputType==='historyRedo')

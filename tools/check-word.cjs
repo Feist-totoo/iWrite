@@ -16,7 +16,7 @@ async function main(){
         if(name==='app.mjs')body=body.replace("throw Error('请在 Windows 或 Android 应用内打开书库')","return {secret:window.testKey,wrapped:'fixture'}")
         return r.fulfill({body,contentType:'text/javascript'})
       }
-      if(/^https:\/\/local.test\/(style|shelf|assistant|connect|browse|editing)\.css$/.test(url))return r.fulfill({path:'web/'+url.split('/').pop(),contentType:'text/css'})
+      if(/^https:\/\/local.test\/(style|shelf|assistant|connect|browse|editing|workspace)\.css$/.test(url))return r.fulfill({path:'web/'+url.split('/').pop(),contentType:'text/css'})
       if(/^https:\/\/local.test\/(mark|land)\.svg$/.test(url))return r.fulfill({path:path.join('web',url.split('/').pop()),contentType:'image/svg+xml'})
       return r.abort()
     })

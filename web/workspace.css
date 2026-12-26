@@ -1,0 +1,125 @@
+/* A small anchored action sheet on larger screens, a bottom sheet on phones. */
+.sheet .grid {padding:2px 12px 8px;gap:0 4px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.sheet .grid button,.sheet .recent-item {background:none;border:none;border-radius:6px;min-width:0}
+.sheet .grid button {height:48px;gap:12px;padding:0 12px;font-size:15px}
+.sheet .grid button:hover,.sheet .recent-item:hover,.sheet .dock button:hover {background:var(--hover)}
+.sheet .grid svg,.sheet .dock svg {width:19px;height:19px;flex:none;color:var(--sub)}
+.sheet .dock {margin:0 14px;padding:8px 0;gap:3px;background:none}
+.sheet .dock button {flex:1;width:auto;min-width:0;height:38px;font-size:13px;padding:0 4px;gap:7px;border-radius:6px}
+.sheet .dock svg {height:17px;width:17px}
+.sheet .recent-bar {margin:0 16px 6px;padding:0 0 4px}
+.sheet .recent-label {margin:0 0 0 6px}
+.sheet .recent-list {display:flex;gap:4px}
+.sheet .recent-item {padding:5px 6px;flex:1}
+.sheet .recent-item svg {width:14px;flex:none}
+.sheet .grid .small-only {display:none}
+.key-list>div {display:flex;align-items:center;justify-content:space-between;padding:9px 0;gap:8px;font-size:14px;border-bottom:1px solid var(--line)}
+.key-list kbd {font:500 12px/1.6 var(--sans);color:var(--sub);text-align:right}
+@media(min-width:761px){
+ dialog.sheet {width:340px;margin:calc(var(--sat) + var(--bar) + 4px) calc(var(--sar) + 12px) auto auto;border-radius:12px;max-height:calc(100dvh - var(--sat) - var(--sab) - var(--bar) - 14px)}
+ body.has-win dialog.sheet {margin-right:135px}
+ dialog.sheet::backdrop {background:#0002;backdrop-filter:none}
+}
+@media(max-width:760px){
+ .sheet .grid .small-only {display:inline-flex}
+ .sheet .grid .wide-only {display:none}
+ .sheet #dialog {padding:10px var(--sar) var(--sab) var(--sal)}
+}
+@media(max-width:370px){
+ .sheet .grid button {padding:0 6px;gap:7px;font-size:14px}
+}
+
+/* Local writing session. Counts stay aligned when the timer ticks. */
+#practice,#running,#words {font-variant-numeric:tabular-nums}
+#practice h3 {margin:21px 0 4px;font-size:15px;font-weight:600}
+#practice .practice-summary,.round-fields,.round-metrics,.round-actions {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px
+}
+.practice-summary,.round-metrics {padding:10px 0}
+.practice-summary b,.round-metrics b {display:block;font:550 clamp(20px,5vw,25px)/1.65 var(--sans);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.round-metrics b {color:var(--accent)}
+.round-metrics progress {display:block;width:100%;height:6px;accent-color:var(--btn);margin:5px 0 6px}
+#state {color:var(--accent);font-size:13px}
+.practice-line,.practice-line label,.presets {display:flex;align-items:center;gap:6px}
+.practice-line {justify-content:space-between;padding:4px 0 12px;border-bottom:1px solid var(--line)}
+.practice-line label {margin:0;gap:4px}
+#idleSeconds {width:auto;border:none;font-size:13px;padding:6px 4px;color:var(--ink);cursor:pointer;border-radius:5px}
+.round-fields label {margin:6px 0}
+.round-fields input {margin-top:6px;min-width:0}
+.presets {gap:4px;justify-content:space-between}
+.presets button {font-size:12px;color:var(--accent);padding:4px}
+.round-actions {margin:14px 0;gap:10px}
+.round-actions button {font-size:14px;background:var(--base);min-height:42px}
+.round-actions .primary {color:var(--btn-ink);background:var(--btn)}
+.round-log {margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}
+.round-log summary {cursor:pointer;color:var(--sub);line-height:2}
+.round-log>div {display:grid;grid-template-columns:1.4fr 1fr auto;gap:5px;padding:10px 0;border-top:1px solid var(--line)}
+.round-log small {grid-column:1/-1;font-size:12px}
+.round-log b {color:var(--accent);font-weight:500}
+article #words {display:flex;align-items:center;gap:5px;min-height:32px;padding:0 3px}
+#words svg {width:15px;height:15px;flex:none}
+#words span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#running {font-size:12px;letter-spacing:.02em;min-width:0;display:block;text-overflow:ellipsis;overflow:hidden}
+footer.recording #running {color:var(--accent);font-weight:550}
+footer.recording #running.held {color:var(--sub)}
+footer #saved {flex-shrink:0}
+body.focus footer.recording {display:flex}
+body.focus footer.recording #saved:not(.danger),body.focus footer.recording .space {display:none}
+body.focus footer.recording #running {margin:auto}
+@media(max-width:760px){
+ footer.recording {display:flex;gap:0;min-height:0;flex:none;padding:0 calc(6px + var(--sar)) var(--sab) calc(6px + var(--sal))}
+ footer.recording .space,footer.recording #saved:not(.danger) {display:none}
+ footer.recording #running {margin:auto;font-size:clamp(11px,3vw,13px);padding:0 2px;min-height:34px;letter-spacing:0}
+ #fab:has(+footer.recording) {bottom:calc(46px + var(--sab))}
+}
+
+/* Keep system insets outside docked panels on Android tablets. */
+body.android:not(.in-editor) header {display:none}
+@media(min-width:761px){
+ body.android.in-editor:not(.shelving) header {margin:var(--sat) var(--sar) 0 var(--sal)}
+ body.android main {margin:0 var(--sar) var(--sab) var(--sal)}
+ body.android #scrollRail {bottom:6px;right:0}
+ body.android #fab {bottom:56px}
+ body.android article #meta {padding:1px 14px}
+ body.android :is(#quick,#nav,#editbar) button {min-width:42px;min-height:42px}
+ body.android #editbar {gap:4px}
+ body.android #words {font-size:13px;min-height:40px}
+ body.android #words svg {width:17px;height:17px}
+ body.android #sheet {width:min(var(--width),calc(100% - clamp(44px,8vw,100px)))}
+ body.android dialog:not(.sheet) {max-height:calc(100dvh - 2 * max(var(--sat),var(--sab)) - 20px)}
+ body.android #catalog .entry {min-height:46px}
+ body.android #foot,body.android #notefoot {padding-bottom:10px}
+ body.android #chat {min-width:330px;width:min(38vw,430px)}
+ body.android #quick {margin-right:4px}
+}
+@media(min-width:761px) and (max-width:959px){
+ body.android #notefoot {padding-bottom:calc(var(--sab) + 10px)}
+ body.android #chat {width:350px}
+}
+@media(min-width:960px) and (max-width:1100px){
+ #notes {position:static;width:284px;box-shadow:none;padding-right:0;z-index:auto}
+ #notehead {padding-top:12px}
+ #notefoot {padding-bottom:10px}
+ body.rightOpen #shade {display:none}
+ #chat {position:static}
+}
+@media(min-width:761px) and (max-width:1199px){
+ :root {--col:clamp(252px,26vw,290px)}
+ header #path {min-width:0}
+}
+@media(max-height:540px){
+ body.android #sheet {padding-top:6px}
+ body.android :is(#body,#bodyInk) {padding-top:10px}
+ body.android #title {font-size:18px}
+ body.android #editbar button {min-height:34px}
+ body.android footer {min-height:0;padding-block:0}
+ body.android footer button {min-height:30px}
+}
+@media(max-height:390px){
+ body.android header {height:38px;min-height:38px}
+ body.android:not(.shelving) header #nav button,body.android header #quick button {min-height:34px;height:34px}
+ body.android footer:not(.recording):not(:has(.danger)) {display:none}
+}
+.physical-keys button:focus-visible,.physical-keys select:focus-visible {outline-offset:-2px}
+.physical-keys #editbar button:focus-visible {background:var(--tint)}
+.physical-keys #editbar [aria-pressed=true]:focus-visible {color:var(--ink)}
