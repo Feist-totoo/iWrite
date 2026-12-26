@@ -60,14 +60,25 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\android.ps1
 - `npm test` 测试口令、篡改检测、回环 TCP 连接、并行版本和账号变更相关的消息认证。
 - `node tools/loopback-fixture.cjs` 与 `node tools/loopback-check.cjs` 用于在无 Tailscale 环境下验证跨端回环双向同步和冲突合并。
 
-## 1.7.1 切书、简介和长文定位
+## 1.7.2 存稿迁移、编辑器与写作目标
 
 旧程序运行时可单独打包。以下命令会生成带版本号的独立目录和 ZIP，并在临时书库中检查返回顺序、切书、目录范围、简介持久化和滚动位置。
 
 ```powershell
-npm run pack -- --versioned
-python tools/archive.py --versioned
-node tools/browse-check.cjs "$PWD\dist\Writing-1.7.1\想要写作.exe"
+npm run pack:windows
+npm run test:installer
+$exe = "$PWD\dist\Writing-1.7.2\想要写作.exe"
+node tools/txt-check.cjs "1.7.1 原版 EXE 的完整路径" $exe
+node tools/browse-check.cjs $exe
+node tools/editor-check.cjs $exe
+node tools/practice-check.cjs $exe
+```
+
+构建 Android 后，可用 Chrome 加载 APK 里的前端资源，模拟原生接口，检查触控、横竖屏、分屏、键盘与写作记录。原生接口仍需在设备或模拟器上验证。
+
+```powershell
+node tools/apk-editor-check.cjs dist/Writing-Android.apk
+node tools/practice-check.cjs dist/Writing-Android.apk
 ```
 
 ## 1.7 聊天与导入验证
