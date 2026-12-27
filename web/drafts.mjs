@@ -10,7 +10,7 @@ function snapshot(db){
  }
  return files
 }
-export function windowsDrafts(native){
+export function windowsDrafts(native,store){
  let disk=new Map()
  function pathFor(id){
    for(const {path,row} of disk.values())if(row.id===id)return path
@@ -44,7 +44,7 @@ export function windowsDrafts(native){
      edit(next,copy,{text},true)
    }
    if(new TextEncoder().encode(JSON.stringify(next)).length>maxBytes)
-     throw Error('TXT 修改会使书库超过 24 MB，请先缩小文件或清理历史')
+     throw Error('TXT 修改会使书库超过 128 MiB，请先缩小文件或清理历史')
    db.device=next.device
    db.rows=next.rows
    for(const {path,text} of changes){
@@ -66,8 +66,9 @@ export function windowsDrafts(native){
    for(const [key,{path,row}] of disk){
      if(!next.has(key))ops.push({path,before:row.text,after:null})
    }
-   const raw=await pack(keys,{...db,txtFormat:1})
+   const raw=await (store?.stage||pack)(keys,{...db,txtFormat:1})
    await native.saveDrafts(raw,ops,recovery,migrating)
+   await store?.committed(recovery)
    disk=next
  }
  async function open(keys,db,{recovery=false,migrating=false}={}){

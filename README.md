@@ -1,26 +1,37 @@
-# 想要写作 · iWrite
+# 想要写作 · iWrite 1.8.0
 
 面向同人文作者和个人写作者的本地写作工具。Windows 和 Android 都可离线写作，通过局域网或 Tailscale 同步书库。支持批量导入 Word 和 TXT，DeepSeek 按需启用。
 
-[下载 v1.7.2](https://github.com/Feist-totoo/iWrite/releases/tag/v1.7.2) · [使用手册](docs/guide.md) · [构建与测试](BUILD.md)
+[已发布版本](https://github.com/Feist-totoo/iWrite/releases/latest) · [使用手册](docs/guide.md) · [构建与测试](BUILD.md)
 
 ![想要写作的 Windows 编辑器与 Android 续写界面](docs/preview.jpg)
 
+## 1.8.0 更新
+
+- **双色主题**　新增雾蓝、藕荷、苇岸、暮海、夜梅、可可、陶砂、铅灰，保留原有四款。点「更多 → 主题」可离线选色，也可以让助手设计配色。预览后点「保存并使用」才会生效。
+- **合集**　点「TXT → 合集 · 合并导出 TXT」，跨书选篇、调序，导出为一个 TXT。另存篇序后可用最新正文重复导出。
+- **分屏**　按 Ctrl+Shift+L 或点「更多 → 分屏」，同时编辑两章，或对照角色、素材和同章原文。手机窄屏上下排列。
+- **统计**　点字数 → 长期统计，按作品、周、月、年查看净增和时长。明细从升级后开始在本机记录。
+- **存储**　加密版本分开写入 SQLite，保留最近 7 个写作日的恢复点和最多 7 份独立本机备份。同步与整库备份上限提高至 128 MiB。
+- **同步与隐私**　支持增量同步、局域网发现、按书授权、独立口令私密书籍和助手请求预览。Windows 可选关闭窗口时最小化并继续同步。
+
 ## 下载与升级
+
+使用 [Releases](https://github.com/Feist-totoo/iWrite/releases) 中同一版本的安装包。构建当前源码请看[本机验证](BUILD.md)。
 
 | 平台 | 安装 |
 | --- | --- |
-| [Windows 10 / 11 x64 · EXE 安装版](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.2/iWrite-v1.7.2-Windows-x64-Setup.exe) | 退出旧版，按向导安装。缺少 WebView2 时会提示联网安装。 |
-| [Windows 10 / 11 x64 · ZIP 便携版](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.2/iWrite-v1.7.2-Windows-x64.zip) | 解压后运行 `Writing/想要写作.exe`。需要系统 WebView2 运行时。 |
-| [Android 9 及以上 · APK](https://github.com/Feist-totoo/iWrite/releases/download/v1.7.2/iWrite-v1.7.2-Android.apk) | 直接覆盖安装。请保留原应用和数据。 |
+| [Windows 10 / 11 x64 · EXE 安装版](https://github.com/Feist-totoo/iWrite/releases/latest) | 退出旧版，按向导安装。缺少 WebView2 时会提示联网安装。 |
+| [Windows 10 / 11 x64 · ZIP 便携版](https://github.com/Feist-totoo/iWrite/releases/latest) | 解压后运行 `Writing/想要写作.exe`。需要系统 WebView2 运行时。 |
+| [Android 9 及以上 · APK](https://github.com/Feist-totoo/iWrite/releases/latest) | 直接覆盖安装。请保留原应用和数据。 |
 
 Windows 两个版本共用当前用户的书库，任选其一。程序及安装包未进行代码签名，Windows 可能提示未知发布者。
 
-> **从旧版升级 Windows**　先在旧版点「TXT → 加密备份 · YM」，单独保管备份口令。新版首次打开旧库时点「迁移并打开」，原加密库保留为 `library.before-txt.ym`。
+> **升级前**　两端各做一次「TXT → 加密备份 · YM」，单独保管备份口令。退出旧版，覆盖安装。1.8.0 会迁移书库索引。请勿再用旧版打开已升级的书库。
 >
-> Windows 会将每章正文保存为 **UTF-8 明文 TXT**，包括从 Android 同步来的章节。能访问 `%LOCALAPPDATA%\YinmoWriter\书稿` 的人可直接阅读。Android 本机书库仍加密保存。
+> Windows 会将普通书籍的每章正文保存为 **UTF-8 明文 TXT**，包括从 Android 同步来的章节。能访问 `%LOCALAPPDATA%\YinmoWriter\书稿` 的人可直接阅读。Android 本机书库仍加密保存。私密书籍不会自动生成 TXT，复制为私密书籍后原件及旧备份仍然存在。
 
-## 1.7.2 更新
+## 编辑与书稿
 
 - **Windows 存稿**　点「TXT → 打开书稿目录」，按书和卷找到章节。用其他编辑器原位保存后，切回窗口或按 Ctrl+S 读入改动。两边都改过的章节会保留分支。
 - **封面**　右键或长按书籍，选择素纸、松墨、暮蓝、陶土四款书名封面。也可从本机选图，拖动裁剪、缩放和旋转后保存。自选图不叠加书名。
@@ -35,7 +46,7 @@ Windows 两个版本共用当前用户的书库，任选其一。程序及安装
 - **切书**　写作页按返回进入封面切书页，再按返回回到主书架。拖动正文右侧滑块快速定位长文。
 - **目录**　默认收起，点左上角「目录」查看本书卷章。点书名或卷、章旁的「…」编辑简介。选「在文件管理器中打开」，Windows 定位章节原文件，Android 导出明文副本。
 - **迁移**　打开「更多 → 导入 → 按目录导入」，选择含 DOC、DOCX、TXT 的文件夹。默认首层目录为书，子目录为卷。核对分章和重复项，确认后写入。原文件不变。
-- **同步**　电脑点云朵，选择局域网或 Tailscale 私网，创建同步账号。手机点云朵扫码并输入同步密码。电脑需开着应用。绑定设备会同步整个书库，包含历史和回收站。同章冲突保留分支，可手动合并。
+- **同步**　电脑点云朵，选择局域网或 Tailscale 私网，创建同步账号。手机点云朵扫码并输入同步密码。电脑需开着应用。主账号同步普通书库，含历史和回收站。新建共享账号需在电脑点「书籍权限」授权。旧共享账号沿用原权限，请核对。同章冲突保留分支，可手动合并。
 - **备份**　换机或卸载前，点「TXT → 加密备份 · YM」，另存备份口令。TXT、PNG 和 Windows 的 ZIP 备份都是明文。
 
 ## DeepSeek 用法与隐私
@@ -45,6 +56,10 @@ Windows 两个版本共用当前用户的书库，任选其一。程序及安装
 1. 在 [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) 创建专用密钥。点顶栏聊天气泡 → 钥匙，阅读提示，勾选同意，点「在本机保存」。
 2. 在「助手」点「＋ 引用」，或把章节拖入会话。先用一章测试，例如询问「找出这章里前后不一致的时间，列出原句」。核对结果后再保存为素材。
 3. 下次提问需要重新引用原稿。近期对话仍可能含有上次的摘录，切换作品时建议新建会话。
+
+**定制主题**　在助手新建会话，直接说「设计一款青瓷色纸张、深青色文字的写作主题」。助手可调用内置 MCP 工具 `suggest_theme` 提供纸色、字色和名称，无需引用书稿。点「预览配色」检查样文。文字对比度低于 4.5∶1 时无法保存。模型不能直接修改主题。
+
+在「更多 → 设置 → 隐私与私密书籍」可禁止助手引用指定书籍，或开启逐次预览助手请求。旧对话、备忘及手动粘贴的文字仍可能随请求发送。
 
 | 操作 | 可能发给 DeepSeek 的内容 |
 | --- | --- |

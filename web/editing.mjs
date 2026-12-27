@@ -174,7 +174,7 @@ export function makeEditing(editor,bar,ink,{options,save,search,toast}){
    if(override)override.at=after.end
    text=next;bold=ranges
    paint()
-   save({text,bold},false,true)
+   save({text,bold},false,true,false,type)
  }
  function insert(value){
    if(composition)return

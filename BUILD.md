@@ -1,6 +1,6 @@
 # 本机构建和验证
 
-Windows 桌面端已迁移至 **Rust + 原生 WebView2**（`desktop-wv2/`），直接复用 Windows 10/11 系统常驻 Evergreen WebView2 Runtime，单文件绿色便携输出（约 1.4 MB），并内置原生 WinRT Windows Hello 验证与旧版 Electron `safeStorage`（OSCrypt `v10`）书库无缝兼容解密。
+Windows 桌面端已迁移至 **Rust + 原生 WebView2**（`desktop-wv2/`），直接复用 Windows 10/11 系统常驻 Evergreen WebView2 Runtime，单文件绿色便携输出（约 1.5 MB），并内置原生 WinRT Windows Hello 验证与旧版 Electron `safeStorage`（OSCrypt `v10`）书库无缝兼容解密。
 
 ## 环境依赖
 
@@ -60,14 +60,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\android.ps1
 - `npm test` 测试口令、篡改检测、回环 TCP 连接、并行版本和账号变更相关的消息认证。
 - `node tools/loopback-fixture.cjs` 与 `node tools/loopback-check.cjs` 用于在无 Tailscale 环境下验证跨端回环双向同步和冲突合并。
 
-## 1.7.2 存稿迁移、编辑器与写作目标
+## 1.8.0 存稿迁移、主题、分屏和写作目标
 
-旧程序运行时可单独打包。以下命令会生成带版本号的独立目录和 ZIP，并在临时书库中检查返回顺序、切书、目录范围、简介持久化和滚动位置。
+以下命令生成带版本号的独立目录、ZIP 和安装包。在临时书库中检查 1.7.2 升级、双栏写入、合集 TXT、统计、配色、私密书籍及数据库损坏后的独立备份恢复。迁移用例需提前准备旧版可执行程序。
 
 ```powershell
 npm run pack:windows
 npm run test:installer
-$exe = "$PWD\dist\Writing-1.7.2\想要写作.exe"
+$exe = "$PWD\dist\Writing-1.8.0\想要写作.exe"
+node tools/studio-check.cjs "$PWD\dist\Writing-1.7.2\想要写作.exe" $exe
 node tools/txt-check.cjs "1.7.1 原版 EXE 的完整路径" $exe
 node tools/browse-check.cjs $exe
 node tools/editor-check.cjs $exe
@@ -77,13 +78,13 @@ node tools/practice-check.cjs $exe
 构建 Android 后，可用 Chrome 加载 APK 里的前端资源，模拟原生接口，检查触控、横竖屏、分屏、键盘与写作记录。原生接口仍需在设备或模拟器上验证。
 
 ```powershell
-node tools/apk-editor-check.cjs dist/Writing-Android.apk
-node tools/practice-check.cjs dist/Writing-Android.apk
+node tools/apk-editor-check.cjs dist/iWrite-v1.8.0-Android.apk
+node tools/practice-check.cjs dist/iWrite-v1.8.0-Android.apk
 ```
 
-## 1.7 聊天与导入验证
+## 聊天、主题与导入验证
 
-使用隔离的测试书库。先生成含表格的 DOCX 和旧版 DOC 样本，再运行 WebView2 集成测试。测试在进程内模拟模型返回，不需要个人 API Key。
+使用隔离的测试书库。先生成含表格的 DOCX 和旧版 DOC 样本，再运行 WebView2 集成测试。测试在进程内模拟模型返回，检查逐次请求预览、MCP 工具调用与主题确认，不需要个人 API Key。
 
 ```powershell
 npm test

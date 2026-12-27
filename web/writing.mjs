@@ -1,3 +1,4 @@
+import {addTime,addCount} from './journal.mjs'
 // Each device owns a monotonic clock. Restored backups use a fresh device ID.
 export function mergeTimes(into,other={}){
   let changed=false
@@ -68,6 +69,7 @@ export class WritingSession {
     const delta=Math.max(0,Math.min(this.end,at)-this.since)
     this.since=at>=this.end?null:at
     if(delta){
+      addTime(this.db,delta,Date.now()-Math.max(0,at-this.end),this.book)
       this.elapsed+=delta
       if(this.round)this.round.ms+=delta
       const {times,device}=this.db
@@ -75,10 +77,12 @@ export class WritingSession {
     }
     return delta
   }
-  type(delta){
+  type(delta,book,type){
     if(this.paused)return
     const now=this.clock()
     this.tick(now)
+    this.book=book
+    addCount(this.db,delta,Date.now(),book,type)
     this.since=now
     this.end=now+this.idle
     if(this.round)this.round.net+=delta

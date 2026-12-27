@@ -53,7 +53,7 @@ export async function resetAccount(host,target,password,previous,hello){
   const next=await credentials(target.user,password,host.salt)
   if(next.secret===target.secret)throw Error('新密码不能与原密码相同')
   return {...host,...(target===host?next:{}),
-    users:(host.users||[]).map(a=>a===target?next:a),
+    users:(host.users||[]).map(a=>a===target?{...a,...next}:a),
     devices:(host.devices||[]).filter(d=>d.user!==target.user)}
 }
 

@@ -27,11 +27,11 @@ const stamp=at=>new Date(at).toLocaleString('zh-CN',{month:'numeric',day:'numeri
 const warning='聊天使用 DeepSeek 公网 API，按用量计费。会向服务商发送消息、近期对话、备忘或角色设定，以及本轮引用的标题、哈希和按需读取的原文。哈希只用于定位，不能匿名化正文。回复可能有误。'
 const fault=e=>({'401':'密钥无效，请重新设置','402':'DeepSeek 余额不足','429':'请求频繁，请稍后再试','400':'请求无效，请缩短上下文','403':'此密钥无访问权限',key:'系统无法解密密钥，请重新设置',store:'本机存储失败，请检查磁盘空间',missing:'引用已删除或不可见，请重新选择',network:'连接超时或网络不可用',response:'模型未返回有效回复',unsupported:'请更新本机应用',limit:'对话过长，请清理旧会话'})[e.message]||'请求失败，请稍后重试'
 
-export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast,attempt,android,available,current,names,kindName,prepare,folder,material}){
+export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast,attempt,android,available,current,names,kindName,prepare,folder,material,theme,enabled=()=>true,preview=()=>false}){
  const root=$('#chat'),context='iwrite/chat/v1'
  let state,key,id,ready,configured=false,thread,refs=[],job,queue=Promise.resolve(),status='',broken=false,page=80
  const drafts=new Map(),links=new Map()
- const invoke=async(op,value)=>{await ready;return native(op,id,value)}
+ const invoke=async(op,value)=>{if(!enabled())throw Error('stop');await ready;return native(op,id,value)}
  const active=()=>thread.kind==='role'
  const header=()=>document.querySelector('[data-act=chat]')
  function badge(){
@@ -55,16 +55,18 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
      if(box.length>12*1024*1024)throw Error('limit')
      await native('save',id,box)
      if(status){status='';feedback()}
-   }).catch(e=>{status=e.message==='limit'||e.message.includes('24 MB')?'聊天空间已满，清理会话后重试':'聊天未保存，请检查存储空间';toast(status);feedback()})
+   }).catch(e=>{status=e.message==='limit'||e.message.includes('128 MiB')?'聊天空间已满，清理会话后重试':'聊天未保存，请检查存储空间';toast(status);feedback()})
    return queue
  }
  const show=async()=>{
    await ready
+   if(!enabled())return
    if(broken)return toast('本机对话无法读取，原记录已保留。请检查应用版本和系统密钥。')
    prepare();root.hidden=false;thread.unread=false;draw();badge()
  }
  const hide=()=>{root.hidden=true;refs=[]}
  function button(a,label,path=''){
+   label=esc(label)
    return '<button type="button" data-chat="'+a+'" title="'+label+'" aria-label="'+label+'">'+(path?icon(path):label)+'</button>'
  }
  function change(next){
@@ -104,7 +106,7 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
      const me=m.role==='user',name=me?'我':m.local?'本机':active()?thread.name:'助手'
      html+='<div class="message '+(me?'mine':'')+'"><span class="avatar">'+esc(Array.from(name)[0])+'</span><div><small>'+esc(name)+'　'+stamp(m.at)+'</small><div class="bubble">'+(m.refs||[]).map(r=>'<b>↳ '+esc(r.title)+'</b>').join('')+esc(m.text)+'</div>'+
      (m.trace?.length?'<small>'+esc(m.trace.join(' · '))+'</small>':'')+
-     (m.actions||[]).map((a,j)=>button('action:'+i+':'+j,a.type==='folder'?'选择文件夹':a.saved?'已存入素材库':'预览素材')).join('')+'</div></div>'
+     (m.actions||[]).map((a,j)=>button('action:'+i+':'+j,a.type==='theme'?'预览配色 · '+a.name:a.type==='folder'?'选择文件夹':a.saved?'已存入素材库':'预览素材')).join('')+'</div></div>'
    }
    log.innerHTML=html;log.scrollTop=log.scrollHeight
  }
@@ -225,6 +227,7 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
    job=null;feedback();toast('已停止后续调用。发出的请求仍可能计费')
  }
  async function send(auto=null){
+   if(!enabled())return
    if(job){if(!auto)stop();return}
    const t=auto||thread,role=t.kind==='role',input=$('#prompt')
    const text=auto?'':input.value.trim()
@@ -251,7 +254,23 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
      const reply=local?{text:importHelp,local:true,actions:[{type:'folder'}]}:await respond({
        thread:t,rows,ids:targets.map(r=>r.id),proactive:!!auto,alive,
        progress:note=>{token.note=note+'…';feedback()},
-       request:body=>invoke('request',JSON.stringify(body))
+       request:async body=>{
+         if(!role&&preview()){
+           const ok=await new Promise(resolve=>{
+             if($('dialog').open)return resolve(false)
+             modal('发送给 DeepSeek 前预览','<p>本次公网请求会发送下方数据。助手多次调用工具时逐次确认，取消将停止本轮后续请求。</p><pre class="preview">'+esc(JSON.stringify(body,null,2))+'</pre><div class="row"><button data-act="dismiss">取消</button><button class="primary" data-act="agreeRequest">发送本次请求</button></div>',
+               {agreeRequest:()=>{resolve(true);close()}})
+             $('dialog').addEventListener('close',()=>resolve(false),{once:true})
+           })
+           if(!ok){stop();throw Error('stop')}
+         }
+         if(!alive()||!enabled())throw Error('stop')
+         if(targets.length){
+           const permitted=new Set(available().map(r=>r.id))
+           if(targets.some(r=>!permitted.has(r.id)))throw Error('missing')
+         }
+         return invoke('request',JSON.stringify(body))
+       }
      })
      if(!alive())return
      t.log.push({...reply,role:'assistant',at:Date.now(),auto:!!auto})
@@ -273,7 +292,7 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
    }finally{if(alive()){job=null;feedback()}}
  }
  function trigger(){
-   if(!configured||broken||job||document.hidden||!document.hasFocus()||$('dialog').open||document.body.classList.contains('focus'))return
+   if(!enabled()||!configured||broken||job||document.hidden||!document.hasFocus()||$('dialog').open||document.body.classList.contains('focus'))return
    const t=state.threads.find(x=>x.interval)
    if(!t||t.kind!=='role'||t.log.at(-1)?.auto||drafts.get(t.id)||Date.now()-t.last<t.interval*60000)return
    const today=new Date().toDateString()
@@ -302,7 +321,8 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
        case 'send':await send();break
        case 'action':{
          const action=thread.log[a].actions[b]
-         if(action.type==='folder')folder(action.group)
+         if(action.type==='theme')theme(action)
+         else if(action.type==='folder')folder(action.group)
          else if(!action.saved)material(action,()=>{action.saved=true;save();messages()})
        }
      }
@@ -312,5 +332,5 @@ export function createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast
    await show()
    if(!broken&&kind&&thread.kind!==kind)change(state.threads.find(t=>t.kind===kind))
  }
- return {init,invoke,openKind,settings,bindCards,attach,show,hide,badge,toggle:()=>root.hidden?show():hide(),flush:()=>queue}
+ return {init,invoke,stop,openKind,settings,bindCards,attach,show,hide,badge,toggle:()=>root.hidden?show():hide(),flush:()=>queue}
 }

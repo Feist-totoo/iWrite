@@ -30,7 +30,7 @@ export function compile(db,files,auto){
  }
  if(!chapters)throw Error('请勾选至少一份有效稿件')
  validate(next.rows)
- if(new TextEncoder().encode(JSON.stringify(next)).length>maxBytes)throw Error('导入后书库将超过 24 MB，未写入。请减少勾选')
+ if(new TextEncoder().encode(JSON.stringify(next)).length>maxBytes)throw Error('导入后书库将超过 128 MiB，未写入。请减少勾选')
  return {next,summary:books.size+' 本 · '+volumes.size+' 卷 · '+chapters+' 章'}
 }
 export function folderUI({$,esc,modal,close,submit,toast,attempt,android,invoke,vault,apply}){
@@ -76,7 +76,7 @@ export function folderUI({$,esc,modal,close,submit,toast,attempt,android,invoke,
          f.text=text;f.duplicate=seen.has(text);seen.add(text)
          f.checked=!f.duplicate;f.words=count(text)
        }catch(e){f.error=/[\u4e00-\u9fff]/.test(e.message)?e.message:'读取失败，请另存为 DOCX'}
-       if(bytes>maxBytes){if(progress.isConnected)close();return toast('提取的文字已超过 24 MB，请分批导入')}
+       if(bytes>maxBytes){if(progress.isConnected)close();return toast('提取的文字已超过 128 MiB，请分批导入')}
      }
      if(progress.isConnected&&vault()===db)preview(files,db)
    }finally{busy=false}

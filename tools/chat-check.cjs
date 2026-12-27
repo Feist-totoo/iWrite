@@ -50,7 +50,9 @@ async function run(){
          return real({kind:'invoke',id:0,method:'assistant',args:['has',args[1]]})
        }
        const ref=req.messages.at(-1).content.match(/iwrite:\/\/ref\/[0-9a-f]+/)?.[0]
-       const message=ref?{content:'',tool_calls:['read_draft','suggest_material'].map((name,i)=>({
+       const message=req.messages.at(-1).content==='请配色'?
+         {content:'',tool_calls:[{id:'p1',type:'function',function:{name:'suggest_theme',arguments:real({name:'松风',paper:'#e0ecea',ink:'#254035'})}}]}:
+         ref?{content:'',tool_calls:['read_draft','suggest_material'].map((name,i)=>({
          id:'call'+i,type:'function',function:{name,arguments:JSON.stringify(i?{ref,title:'气象',text:'明日有雨'}:{ref})}
        }))}:{content:req.tools?'第一章提到明天有雨。':'收到。<img src=x onerror=alert(1)>'}
        setTimeout(()=>window.__iwriteResolve(id,true,{message}),25)
@@ -96,6 +98,23 @@ async function run(){
    assert.equal(await p.evaluate(()=>window.attempts.length),4)
    assert.equal(await p.evaluate(()=>window.attempts.at(-1).tools),undefined)
    console.log('PASS foreground proactive prompt after 15 min; no repeat before a reply')
+   await chat('assistant')
+   await act('tools');await act('tune');await act('privacy')
+   await p.check('#previewAI');await act('dismiss')
+   await p.fill('#prompt','请配色');await chat('send')
+   await p.waitForSelector('[data-act=agreeRequest]')
+   assert.equal(await p.evaluate(()=>window.attempts.length),4)
+   await act('agreeRequest')
+   await p.waitForFunction(()=>window.attempts.length===5)
+   await act('agreeRequest')
+   await p.getByText('预览配色 · 松风',{exact:true}).click()
+   assert.equal(await p.inputValue('#pairPaper'),'#e0ecea')
+   assert.equal(await p.getAttribute('html','data-skin'),'dark')
+   await act('savePair')
+   await p.waitForFunction(()=>document.documentElement.dataset.skin.startsWith('pair'))
+   console.log('PASS theme MCP, per-request preview and explicit save')
+   await chat('role')
+   await p.selectOption('#thread',{label:'小夏'})
    await chat('close')
    const base=path.join(tmp,'旧稿'),vol=path.join(base,'故事','番外')
    fs.mkdirSync(vol,{recursive:true})

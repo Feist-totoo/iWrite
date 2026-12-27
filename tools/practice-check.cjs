@@ -45,7 +45,7 @@ async function run(){
    await act('tools')
    await p.waitForSelector('dialog.sheet')
    const actions=await p.locator('dialog .grid button:visible,dialog .dock button:visible').evaluateAll(els=>els.map(e=>e.dataset.act))
-   assert.deepEqual(actions,['copyMenu','clock','importMenu','focus',wide?'shortcuts':'notes','help','share','themes','tune'])
+   assert.deepEqual(actions,['copyMenu','clock','importMenu','focus',wide?'shortcuts':'notes','help','split','share','themes','tune'])
    await shot(wide?'tools':'tools-small','dialog')
    await act('importMenu')
    assert.ok(await p.isVisible('dialog [data-act=folder]'))

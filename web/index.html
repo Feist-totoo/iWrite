@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="shelf.css"><link rel="stylesheet" href="connect.css">
 <script type="module" src="app.mjs"></script><link rel="stylesheet" href="assistant.css">
-<link rel="stylesheet" href="browse.css"><link rel="stylesheet" href="editing.css"><link rel="stylesheet" href="workspace.css"></head>
+<link rel="stylesheet" href="browse.css"><link rel="stylesheet" href="editing.css"><link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="studio.css"></head>
 <body spellcheck="false">
 <header><div id="nav"></div><b class="brand">想要写作</b><button id="bookBar" type="button" data-act="library" title="打开书架" hidden></button><div id="path"></div><i class="space"></i><div id="quick"></div><div id="windows"></div></header>
 <section id="start"></section>
@@ -33,6 +33,11 @@
 <div id="fab"></div>
 <footer><button id="saved"></button><i class="space"></i><button id="running" data-act="stats"></button></footer>
 </article>
+<aside id="reference" hidden aria-label="分屏参照">
+<div class="row"><select id="splitPicker" aria-label="参照内容"></select><button id="swapRef" title="交换主副章节">⇄</button><button id="closeRef" aria-label="关闭分屏">×</button></div>
+<textarea id="refText" aria-label="副屏正文" spellcheck="false"></textarea>
+<div class="row"><small id="refHint"></small><input type="range" id="refWidth" aria-label="副屏大小" min="25" max="65" value="42"></div>
+</aside>
 <aside id="notes" aria-label="角色与素材" hidden>
 <div id="notehead" class="row"></div>
 <div id="tabs" class="row"></div>

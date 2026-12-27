@@ -5,6 +5,7 @@ mod assistant;
 mod crypto_key;
 mod drafts;
 mod hello;
+mod pages;
 mod sync_server;
 mod vault;
 
@@ -492,6 +493,7 @@ fn main() {
                                     raw.and_then(|r| vault::save_vault(r, recover))
                                         .map(|_| Value::Null)
                                 }
+                                "pages" => pages::handle(&folder, &args),
                                 "assistant" => assistant::invoke(&folder, &args),
                                 "localKey" => {
                                     let wrapped =

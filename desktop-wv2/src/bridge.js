@@ -85,6 +85,7 @@
   });
 
   const desktopApi = Object.freeze({
+    pages: (op,data) => invoke('pages',[op,data]),
     hello: verify => invoke('hello', [Boolean(verify)]),
     load: previous => invoke('load', [Boolean(previous)]),
     save: (raw, recover) => invoke('save', [raw, Boolean(recover)]),

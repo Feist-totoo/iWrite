@@ -19,7 +19,7 @@ use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
 
 const SYNC_PORT: u16 = 47231;
-const MAX_WIRE: usize = 34 * 1024 * 1024;
+const MAX_WIRE: usize = 176 * 1024 * 1024;
 const MAX_SOCKETS: usize = 4;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -189,6 +189,11 @@ impl SyncManager {
         let dispatcher = self.dispatcher.clone();
         let expected_ip = net.ip.clone();
         let mode_owned = mode_str.clone();
+        if mode_str=="lan" {
+            let quit=stop_flag.clone();
+            let local=net.ip.clone();
+            thread::spawn(move || discover(local,quit));
+        }
 
         thread::spawn(move || {
             let active_conns = Arc::new(AtomicUsize::new(0));
@@ -374,6 +379,25 @@ struct NetworkInfo {
     ip: String,
     lan_mask: Option<u32>,
     tailscale_peers: Option<Vec<String>>,
+}
+
+// Respond to a fixed, content-free ping only on the selected private subnet.
+// Discovery does not grant access. Pairing still requires account authentication.
+fn discover(local:String,stop:Arc<AtomicBool>){
+    let Ok(socket)=std::net::UdpSocket::bind(("0.0.0.0",47232)) else{return};
+    if socket.set_read_timeout(Some(Duration::from_millis(450))).is_err(){return}
+    let mut buf=[0;64];
+    while !stop.load(Ordering::SeqCst){
+        if let Ok((n,peer))=socket.recv_from(&mut buf){
+            if &buf[..n]!=b"IWRITE_DISCOVER_V1"||stop.load(Ordering::SeqCst){continue}
+            if let Ok(net)=detect_network("lan"){
+                if net.ip==local&&net.allows(&peer.ip().to_string()){
+                    let _=socket.send_to(b"IWRITE_HOST_V1",peer);
+                }
+            }
+            thread::sleep(Duration::from_millis(80));
+        }
+    }
 }
 
 impl NetworkInfo {

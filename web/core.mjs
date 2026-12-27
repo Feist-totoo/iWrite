@@ -20,7 +20,7 @@ export function lanIP(ip){
  const [a,b]=parts.map(Number)
  return a===10||a===172&&b>=16&&b<=31||a===192&&b===168
 }
-export const maxBytes=24*1024*1024
+export const maxBytes=128*1024*1024
 
 export async function derive(password,salt=b64(random(16))) {
   if(un64(salt).length!==16) throw Error('书库文件损坏')
@@ -30,7 +30,7 @@ export async function derive(password,salt=b64(random(16))) {
 }
 export async function seal(key,object,context) {
   const bytes=utf.encode(JSON.stringify(object))
-  if(bytes.length>maxBytes) throw Error('书库已超过 24 MB，请先导出并清理历史版本')
+  if(bytes.length>maxBytes) throw Error('书库已超过 128 MiB，请先导出并清理历史版本')
   const iv=random(12)
   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:utf.encode(context)},key,bytes)
   return b64(iv)+'.'+b64(cipher)
@@ -91,7 +91,7 @@ export function edit(db,row,changes,backup=false,resolve=false) {
   // Editing a remote head must not accidentally acknowledge our own competing edit.
   if(!resolve && db.rows.some(r=>r.id===row.id && r!==row && r.v[db.device]>(row.v[db.device]||0)))db.device=uid()
   if((backup||now-row.at>300000 || now-(row.history[0]?.at||0)>300000) && row.text && ('text' in changes || backup)){
-    row.history=[{at:now,text:row.text,title:row.title,...(row.bold?.length?{bold:row.bold}:{})},...row.history].slice(0,6)
+    row.history=[{at:now,text:row.text,title:row.title,...(row.bold?.length?{bold:row.bold}:{})},...row.history].slice(0,20)
   }
   if(resolve){
     for(const r of db.rows.filter(r=>r.id===row.id && r!==row)){
@@ -127,7 +127,7 @@ export function validate(rows){
 const dominates=(x,y)=>Object.keys(y).every(k=>x[k]>=y[k])&&Object.keys(x).some(k=>x[k]>(y[k]||0))
 // Keep every concurrent head. Timestamps only affect display order, never causality.
 export function merge(a,b){
-  validate(a);validate(b)
+  validate(a);validate([...a,...b])
   const groups=new Map()
   for(const row of [...a,...b]){
     let g=groups.get(row.id)||[]

@@ -1,3 +1,7 @@
+import {privacyUI} from './privacy.mjs'
+import {paintPair,customize,pairs,presets} from './palette.mjs'
+import {workbench} from './workbench.mjs'
+import {nativePages,revisionStore} from './revisions.mjs'
 import {makeEditing} from './editing.mjs'
 import {layout,layoutControls,bindLayout} from './formatting.mjs'
 import {createChat} from './chat.mjs'
@@ -21,7 +25,14 @@ import {poster,draftArchive} from './export.mjs'
 const $=s=>document.querySelector(s)
 const android=window.AndroidInk, desktop=window.desktop
 document.body.classList.toggle('android',!!android)
-const drafts=desktop?.saveDrafts?windowsDrafts(desktop):null
+const store=revisionStore(nativePages(desktop,android),undefined,message=>toast(message))
+let confidential=null,closingPrivate=false,quit=false
+let drafts=desktop?.saveDrafts?windowsDrafts(desktop,store):null
+async function nativeSave(k,data){
+ const previous=recovery
+ await api.write(await store.stage(k,data))
+ await store.committed(previous)
+}
 const editor=$('#body'),title=$('#title'),dlg=$('dialog')
 const refreshRail=makeScrollRail(editor,$('#scrollRail'))
 const editing=makeEditing(editor,$('#editbar'),$('#bodyInk'),{
@@ -145,7 +156,15 @@ function draftNotice(change){
   else if(change.missing)toast('已从恢复快照补回 '+change.missing+' 个缺失的 TXT')
   else if(change.updated)toast('已读入 '+change.updated+' 个外部修改的 TXT')
 }
-let scanDrafts=false
+let scanDrafts=false,spaceHint=false
+function warnCapacity(vault){
+ if(spaceHint)return
+ const chars=vault.rows.reduce((n,r)=>n+r.text.length+r.history.reduce((a,h)=>a+h.text.length,0)+(r.coverImage?.length||0),0)
+ if(chars>maxBytes*.23){
+   const used=new TextEncoder().encode(JSON.stringify(vault)).length
+   if(used>maxBytes*.8){spaceHint=true;toast('书库快照接近备份与同步上限，请先导出 YM，再到书库空间整理历史')}
+ }
+}
 async function flush(scan=false){
   if(drafts&&scan===true)scanDrafts=true
   clearTimeout(saveTimer);clearTimeout(deadline);deadline=null
@@ -162,20 +181,25 @@ async function flush(scan=false){
           if(dirty===persisted){status();break}
           const target=dirty
           try{
-            if(drafts)await drafts.save(keys,db)
-            else await api.write(await pack(keys,db))
+            if(confidential){
+              const {parent,entry,key,native}=confidential
+              entry.raw=await pack(key,db)
+              if(native)await native.save(keys,parent)
+              else await nativeSave(keys,parent)
+            }else if(drafts)await drafts.save(keys,db)
+            else await nativeSave(keys,db)
           }catch(e){
             if(e.message!=='TXT_CHANGED'||retry>=2)throw e
             scanDrafts=true
             continue
           }
-          persisted=target;status()
+          persisted=target;status();warnCapacity(db)
           break
         }
       }catch(e){
         $('#saved').className='danger';$('#saved').textContent='保存失败 · 点击重试'
         if(drafts)throw Error(e.message==='TXT_CHANGED'?'外部编辑器正在写入，请稍后重试':e.message)
-        throw Error(e.message?.includes('24 MB')?e.message:'保存失败，请检查磁盘空间，先别退出')
+        throw Error(e.message?.includes('128 MiB')?e.message:'保存失败，请检查磁盘空间，先别退出')
       }
     })()
     try{await writing}finally{writing=null}
@@ -204,7 +228,7 @@ async function saveLocal(vault,migrating=false){
  const {secret,wrapped}=await localKey()
  const k={...await derive(secret),wrapped}
  if(drafts)await drafts.open(k,vault,{recovery,migrating})
- else await api.write(await pack(k,vault))
+ else await nativeSave(k,vault)
  recovery=false
  enter(vault,k)
 }
@@ -233,11 +257,15 @@ async function unlock(raw,prev=false,restore=false){
  let wrapped
  try{wrapped=JSON.parse(raw).wrapped}catch{
    if(restore||prev)throw Error('文件无法读取，请选择其他备份')
-   splash('<h1>本机存档损坏</h1>'+link('打开上次存档','previous')+link('恢复备份','restore'))
+   splash('<h1>本机存档损坏</h1>'+link('打开上次存档','previous')+link('本机自动备份','dailyRestore')+link('恢复备份','restore'))
    return
  }
  const open=async pass=>{
-   const state=await unpack(pass,raw)
+   const state=await store.open(pass,raw)
+   if(wrapped&&desktop&&state.vault.settings?.gate&&!restore){
+     splash('<h1>已锁定</h1><p>验证当前 Windows 用户后打开书库。</p><form>'+submit('使用 Windows Hello 打开')+'</form>')
+     await new Promise(resolve=>wire($('#start form'),async()=>{await privacy.verify();resolve()}))
+   }
    if(prev||restore){state.vault.device=uid();state.vault.sync=null}
    const migrating=drafts&&!restore&&!prev&&state.vault.txtFormat!==1&&state.vault.rows.some(r=>r.kind==='chapter'&&!r.gone)
    const start=async()=>{
@@ -245,7 +273,7 @@ async function unlock(raw,prev=false,restore=false){
        state.keys.wrapped=wrapped
        let change
        if(drafts)change=await drafts.open(state.keys,state.vault,{recovery:prev,migrating})
-       else if(prev){recovery=true;await api.write(await pack(state.keys,state.vault))}
+       else if(prev){recovery=true;await nativeSave(state.keys,state.vault)}
        enter(state.vault,state.keys)
        draftNotice(change)
      }else{
@@ -267,7 +295,7 @@ async function unlock(raw,prev=false,restore=false){
  if(wrapped){
    try{await open((await localKey(wrapped)).secret);return}
    catch{
-     splash('<h1>无法打开本机书库</h1><p>系统密钥不可用或文件损坏。请在原设备上重试，或从备份恢复。</p>'+link('重试','boot')+link('打开上次存档','previous')+link('恢复备份','restore'))
+     splash('<h1>无法打开本机书库</h1><p>系统密钥不可用或文件损坏。请在原设备上重试，或从备份恢复。</p>'+link('重试','boot')+link('打开上次存档','previous')+link('本机自动备份','dailyRestore')+link('恢复备份','restore'))
      return
    }
  }
@@ -283,11 +311,21 @@ async function unlock(raw,prev=false,restore=false){
 }
 async function boot(){
   initialRaw=await api.read(false)
-  if(initialRaw==='error')throw Error('无法读取书库，请检查设备存储')
+  if(initialRaw==='error')return splash('<h1>无法读取书库</h1>'+link('重试','boot')+link('本机自动备份','dailyRestore'))
   if(initialRaw)await unlock(initialRaw)
   else welcome()
 }
+async function dailyRestore(){
+ const days=await store.list()
+ modal('本机自动备份','<p>每天首次保存非空书稿时生成独立加密副本，保留 7 天。仅可在原设备打开。恢复会替换当前索引并停用同步，Windows 会核对现存的 TXT。</p>'+
+    (days.map((day,i)=>choice('clock',day.slice(0,4)+'-'+day.slice(4,6)+'-'+day.slice(6),'恢复本机加密书库','archive'+i)).join('')||'<p>没有自动备份</p>'),
+    Object.fromEntries(days.map((day,i)=>['archive'+i,()=>confirmBox('确认恢复 '+day+' 的存档？','将替换当前索引，可能缺少最近的修改。',async()=>unlock(await store.restore(day),true),'恢复')])))
+}
 
+const bench=workbench({$,modal,close,esc,toast,db:()=>db,rows:()=>rows,changed,flush,output:api.export,open:openChapter,current,attempt,
+  record:(delta,id,type)=>{session.type(delta,id,type);clearTimeout(treeTimer);treeTimer=setTimeout(tree,450)}
+})
+$('#refText').addEventListener('blur',pauseTime)
 const shelf=makeShelf($('#library'),{
   esc,btn,icon,rowCount,changed,bookId:()=>current()&&bookId(),
   db:()=>db,rows:()=>rows,open:openChapter,create,menu,
@@ -297,6 +335,7 @@ const browser=makeBrowser($('#switcher'),{
   rows:()=>rows,db:()=>db,esc,rowCount,open:openChapter,create,manage:menu,home:showShelf,changed
 })
 function leaveDesk(){
+  bench.hide()
   close();chat.hide();hideNotes();focus(false);remember();pauseTime()
   document.body.classList.remove('drawer','catalog-open')
   $('#findbar').hidden=true;$('#tour').hidden=true
@@ -313,12 +352,14 @@ function switchBooks(){
   browser.show(id)
 }
 function enter(vault,k){
+  lastSync=vault.sync?.lastAt?date(vault.sync.lastAt):''
   db=vault;keys=k;initialRaw=null;dirty=persisted=0;recentIds=[]
   document.body.classList.add('in-editor')
   $('#start').replaceChildren();$('#start').hidden=true;$('main').hidden=false
   session=new WritingSession(db);checkpoint=0
-  practice=practiceUI({$,session,modal,close,changed,toast,confirmBox,editor,tick})
-  chat.init(k);volume()
+  practice=practiceUI({$,session,modal,close,changed,toast,confirmBox,editor,tick,esc})
+  if(!confidential)chat.init(k)
+  volume()
   $('#nav').innerHTML=compact('back','返回切书页','switchBooks')+compact('bars','目录','panel')+btn('library','书架','library',true,'shelf-entry')+compact('pen','返回编辑器','leaveShelf','shelf-back')
   $('#new').innerHTML=compact('search','搜索','filter')+compact('sort','排序')+compact('fold','折叠或展开')+compact('dots','更多','catalogMore')
   $('#foot').innerHTML=btn('library','书架','library',true,'foot-shelf')+btn('import','导入','import')+space+compact('trash','回收站')+compact('help','使用指南')+compact('plus','新建','create')
@@ -330,7 +371,9 @@ function enter(vault,k){
   if(android&&hasKeyboard()&&current()&&!db.settings.switchOpen&&!db.settings.shelfOpen)editor.focus({preventScroll:true})
   if(db.settings.switchOpen)browser.show(db.settings.switchSelected)
   else if(db.settings.shelfOpen)shelf.show(true)
-  if(db.sync)attempt(()=>automatic(null,false,true))
+  warnCapacity(db)
+  if(db.sync&&!confidential)attempt(()=>automatic(null,false,true))
+  clearInterval(autoTimer)
   autoTimer=setInterval(()=>attempt(automatic),30000)
 }
 let suspended=false
@@ -341,10 +384,12 @@ window.resumeInk=()=>{
 
 function settings(){
   const s=db.settings,root=document.documentElement
+  skins={...classic,...presets,...pairs(s)}
   if(!Object.prototype.hasOwnProperty.call(skins,s.skin))s.skin='paper'
   root.dataset.skin=s.skin
   root.style.setProperty('--margin',(s.margin||20)+'px')
-  android?.theme(skins[s.skin][1],s.skin==='dark')
+  const dark=paintPair(root,skins[s.skin])
+  android?.theme(skins[s.skin][1],dark||s.skin==='dark')
   root.style.setProperty('--size',s.size+'px')
   root.style.setProperty('--width',s.width+'px')
   root.style.setProperty('--font',s.font==='song'?'var(--serif)':'var(--sans)')
@@ -361,7 +406,7 @@ function quick(){
  if(!db)return
  const label=synching?'同步中':syncError?'同步离线':lastSync?lastSync+' 已同步':liveIp?'等待手机':'私密同步'
  const cls=synching?'syncing':syncError?'offline':lastSync?'online':liveIp?'waiting':''
- $('#quick').innerHTML='<button type="button" class="txt" data-act="export">TXT</button>'+btn('cloud',label,'sync',true,cls)+compact('notes','角色与素材','notes','wide')+compact('chat','聊天','chat')+compact('dots','更多','tools')
+ $('#quick').innerHTML='<button type="button" class="txt" data-act="export">TXT</button>'+(confidential?btn('lock','锁定并返回','lockPrivate',true):btn('cloud',label,'sync',true,cls))+compact('notes','角色与素材','notes','wide')+(confidential?'':compact('chat','聊天','chat'))+compact('dots','更多','tools')
  chat.badge()
 }
 const totals=new WeakMap()
@@ -435,7 +480,7 @@ function tools(){
    '</div></div>':''
  const items=[['copy','复制…','copyMenu'],['clock','历史版本','clock'],['import','导入…','importMenu'],['focus','专注写作','focus'],
    ['notes','角色与素材','notes','small-only'],['keyboard','快捷键','shortcuts','wide-only'],['help','使用手册','help']]
- const dock=[['share','分享','share'],['palette','主题','themes'],['tune','设置','tune']]
+ const dock=[['split',$('#reference').hidden?'分屏':'关闭分屏','split'],['share','分享','share'],['palette','主题','themes'],['tune','设置','tune']]
  modal('写作工具',recentHtml+'<div class="grid">'+items.map(([g,label,id,cls])=>btn(g,label,id,true,cls)).join('')+
    '</div><div class="dock">'+dock.map(a=>btn(...a)).join('')+'</div>')
  dlg.classList.add('sheet')
@@ -449,7 +494,7 @@ function copyMenu(){
  modal('复制','<div class="menu">'+btn('copy','复制标题','copyTitle')+btn('copy','复制正文','copyBody')+btn('copy','标题和正文','copyAll')+'</div>')
 }
 function shortcutGuide(){
- const pairs=[['加粗','Ctrl+B'],['撤回 / 恢复','Ctrl+Z / Ctrl+Y'],['查找 / 排版','Ctrl+F / Ctrl+Shift+F'],['保存 / 新章','Ctrl+S / Ctrl+N'],
+ const pairs=[['分屏','Ctrl+Shift+L'],['加粗','Ctrl+B'],['撤回 / 恢复','Ctrl+Z / Ctrl+Y'],['查找 / 排版','Ctrl+F / Ctrl+Shift+F'],['保存 / 新章','Ctrl+S / Ctrl+N'],
   ['上章 / 下章','Ctrl+PgUp / PgDn'],['小键盘切章','Ctrl+[ / Ctrl+]'],['目录','Ctrl+Shift+D'],['角色与素材','Ctrl+Shift+M'],['插入角色名','Alt+绑定键'],
   ['写作统计','Ctrl+Shift+E'],['切换书架','Ctrl+Shift+B'],['专注写作','F11'],['关闭面板','Esc'],['快捷键列表','Ctrl+/']]
  modal('键盘快捷键','<div class="key-list">'+pairs.map(([a,b])=>'<div><span>'+a+'</span><kbd>'+b+'</kbd></div>').join('')+'</div>'+link('设置角色名快捷键','people'))
@@ -474,9 +519,13 @@ function tick(){
 }
 function stats(){practice.stats()}
 setInterval(tick,1000)
-const skins={paper:['白天','#FAF9F6'],green:['护眼','#D7E8D5'],dark:['黑夜','#1C1D1F'],yellow:['书黄','#F4E9CE']}
+let skins
+const classic={paper:['白天','#FAF9F6'],green:['护眼','#D7E8D5'],dark:['黑夜','#1C1D1F'],yellow:['书黄','#F4E9CE']}
+function customTheme(proposed){
+ customize({$,esc,db,modal,close,toast,apply:id=>{db.settings.skin=id;settings();changed();close()}},proposed)
+}
 function themes(){
- return '<div class="swatches">'+Object.entries(skins).map(([id,[label,color]])=>'<button data-act="'+id+'" aria-pressed="'+(db.settings.skin===id)+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div>'
+ return '<div class="swatches">'+Object.entries(skins).map(([id,[label,color,ink]])=>'<button data-act="'+id+'" aria-pressed="'+(db.settings.skin===id)+'"><i style="background:'+color+';color:'+(ink||(id==='dark'?'#eae8e3':'#263428'))+'">文</i>'+esc(label)+'</button>').join('')+'</div>'+link('自定义配色 · 管理主题','customTheme')
 }
 const bookId=()=>current()&&byId(current().parent).parent
 const entries=(kind=section)=>rows.filter(r=>r.parent===bookId()&&r.kind===kind&&!r.gone)
@@ -484,6 +533,7 @@ function hideNotes(){
  $('#notes').hidden=true;document.body.classList.remove('rightOpen')
 }
 function showNotes(kind='person'){
+  bench.hide()
  if(innerWidth<1460)chat.hide()
  if(innerWidth<1160)document.body.classList.remove('catalog-open')
  if(!current())return toast('请先打开章节')
@@ -567,7 +617,7 @@ function render(restorePosition=false){
     c=rows.find(r=>volumes.has(r.parent)&&live(r))||rows.find(live)
     db.current=c?.id||null
   }
-  shelf.refresh();browser.refresh();quick();tree();noteList();tick();$('#fab').hidden=!c;$('#meta').hidden=!c
+  shelf.refresh();browser.refresh();bench.refresh();quick();tree();noteList();tick();$('#fab').hidden=!c;$('#meta').hidden=!c
   const b=c?byId(bookId()):null
   if(b)(db.settings.lastChapter??={})[b.id]=c.id
   const bar=$('#bookBar')
@@ -705,13 +755,13 @@ function menu(r){
   }
   modal(kindName[r.kind]+'管理','<p>'+esc(r.title)+'</p>'+(r.intro?'<div class="intro-preview">'+esc(r.intro)+'</div>':'')+'<div class="menu">'+
     btn('chapter',(r.intro?'编辑':'添加')+'简介','editIntro')+
-    (r.kind==='book'?btn('image','编辑封面','editCover'):'')+
+    (r.kind==='book'?btn('image','编辑封面','editCover')+(confidential?'':btn('lock','复制为私密书籍','copySecret')):'')+
     (r.kind==='chapter'&&(drafts||android?.revealChapter)?btn('folder','在文件管理器中打开','revealChapter'):'')+
     (next?btn('plus','新建'+kindName[next],'add'):'')+btn('pen','重命名','rename')+
     (r.parent?btn('volume',next?'移动到其他书籍':'移动到其他分卷','transfer'):'')+
     (idx>0?btn('up','上移','up'):'')+(idx<sib.length-1?btn('down','下移','down'):'')+
     btn('export','导出 TXT','txt')+btn('trash','移至回收站','remove',true,'danger')+'</div>',{
-      editIntro:()=>introDialog(r),editCover:()=>introDialog(r,true),revealChapter:()=>revealChapter(r),
+      copySecret:()=>privacy.copy(r),editIntro:()=>introDialog(r),editCover:()=>introDialog(r,true),revealChapter:()=>revealChapter(r),
       add:()=>create(next,r.id),rename:()=>rename(r),up:()=>move(-1),down:()=>move(1),txt:()=>exportDialog(r),
       transfer:()=>{
         const items=rows.filter(x=>x.kind===byId(r.parent).kind&&visible(x)&&x.id!==r.parent)
@@ -734,7 +784,7 @@ function trash(){
 function versions(){
   const r=current()
   if(!r)return
-  modal('本章历史',r.history.length?'<p>保留最近 6 个快照。选中后可预览并恢复。</p>'+r.history.map((h,i)=>choice('clock',date(h.at),count(h.text)+' 字 · '+h.text.trim().slice(0,24),'rev'+i)).join(''):'<p>还没有快照。排版前或持续编辑时会自动保留。</p>',
+  modal('本章历史',r.history.length?'<p>保留最近 20 个快照。选中后可预览并恢复。</p>'+r.history.map((h,i)=>choice('clock',date(h.at),count(h.text)+' 字 · '+h.text.trim().slice(0,24),'rev'+i)).join(''):'<p>还没有快照。排版前或持续编辑时会自动保留。</p>',
     Object.fromEntries(r.history.map((h,i)=>['rev'+i,()=>modal('预览历史版本','<p>'+date(h.at)+'</p><div class="preview">'+esc(h.text)+'</div><button class="submit primary" data-act="recover">恢复此版本</button>',{recover:()=>{
       edit(db,r,{text:h.text,title:h.title,bold:h.bold||[]},true);close();render();changed();toast('已恢复')
     }})])))
@@ -792,13 +842,14 @@ function conflicts(){
  })
  dlg.dataset.merge='true'
 }
-function textChanged(changes,backup,diff,formatOnly){
+function textChanged(changes,backup,diff,formatOnly,inputType){
   const c=current()
   if(!c||editor.dataset.cid!==c.id)return
   const n=diff?count(changes.text):rowCount(c)
-  if(diff&&!formatOnly)session.type(n-rowCount(c))
+  if(diff&&!formatOnly)session.type(n-rowCount(c),bookId(),inputType)
   if(!diff)changes={bold:changes.bold}
   edit(db,c,changes,backup);totals.set(c,{rev:c.rev,n});changed();words()
+  bench.reflect(c)
   clearTimeout(treeTimer);treeTimer=setTimeout(()=>{if(db)tree()},500)
 }
 function find(step=1){
@@ -820,7 +871,7 @@ function tune(){
     '<label>正文字体</label><select id="font"><option value="song">宋体</option><option value="sans">系统黑体</option></select>'+
     [['size','字号',14,32,1],...(narrow()?[['margin','左右边距',12,40,2]]:[['width','正文宽度',520,1160,20]])].map(([k,l,min,max,step])=>
       '<label>'+l+'　<output id="o'+k+'">'+s[k]+'</output></label><input type="range" data-opt="'+k+'" value="'+s[k]+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')+
-      layoutControls(s)+link('键盘快捷键','shortcuts')+link('角色名字与快捷键','people')+link('DeepSeek 设置','aiSettings')+link('使用手册','help')+'<button class="submit primary" data-act="dismiss">完成</button>',
+      layoutControls(s)+(confidential?link('锁定并返回普通书库','lockPrivate'):link('隐私与私密书籍','privacy'))+link('键盘快捷键','shortcuts')+link('角色名字与快捷键','people')+(confidential?'':link('DeepSeek 设置','aiSettings'))+link('使用手册','help')+'<button class="submit primary" data-act="dismiss">完成</button>',
     Object.fromEntries(Object.keys(skins).map(id=>[id,()=>skin(id)])))
   function skin(v){s.skin=v;settings();changed();tune()}
   bindLayout(dlg,s,()=>{settings();changed()})
@@ -832,7 +883,7 @@ function tune(){
 }
 function focus(on){
   document.body.classList.toggle('focus',on);$('#exitFocus').hidden=!on
-  if(on){chat.hide();$('#tour').hidden=true;hideNotes();$('#findbar').hidden=true;editor.focus()}
+  if(on){bench.hide();chat.hide();$('#tour').hidden=true;hideNotes();$('#findbar').hidden=true;editor.focus()}
 }
 async function draftFolder(){
   const result=await desktop.revealDraft()
@@ -854,13 +905,14 @@ async function revealChapter(r){
 }
 async function exportData(r,image=false){
   const vault=db
-  const gen=image?await poster(r.title,r.text,db.settings.skin==='dark'):{ext:'txt',data:new TextEncoder().encode(txt(rows,r))}
+  const gen=image?await poster(r.title,r.text,db.settings.skin==='dark',skins[db.settings.skin]):{ext:'txt',data:new TextEncoder().encode(txt(rows,r))}
   if(db!==vault)return
   const name=(r.title.trim()||'未命名').slice(0,75)+'.'+gen.ext
   if(await api.export(name,gen.data)){close();toast('已导出 '+gen.ext.toUpperCase())}
 }
 let makingZip=false
 async function backupZip(){
+  if(confidential)return toast('私密空间不提供明文 ZIP')
   if(makingZip||!desktop?.backupZip)return
   makingZip=true
   try{
@@ -882,10 +934,11 @@ function exportDialog(r=current()){
   modal('导出',(drafts?choice('folder','打开书稿目录','按书籍 / 分卷保存，每章一个明文 TXT','draftFolder'):'')+'<p>TXT 和图片是明文副本，请选择可信位置。</p>'+
     (r?.kind==='chapter'?choice('image','本章长图 · PNG','过长时分图保存为 ZIP','long'):'')+
     list.map((n,i)=>choice('export',({chapter:'本章',volume:'本卷',book:'整本书'})[n.kind]+' · TXT',n.title,'txt'+i)).join('')+
-    (desktop?.backupZip?choice('export','一键备份全部存稿 · ZIP','明文 TXT，按书籍、分卷、章节整理，完成后定位文件','backupZip'):'')+
+    choice('chapter','合集 · 合并导出 TXT','跨书选篇、调整顺序，合成一个文件','collect')+
+    (!confidential&&desktop?.backupZip?choice('export','一键备份全部存稿 · ZIP','明文 TXT，按书籍、分卷、章节整理，完成后定位文件','backupZip'):'')+
     choice('lock','加密备份 · YM','保留整个书库与历史，不含同步账号','backup')+
     '<div class="row">'+link('合并加密备份','restore')+space+link('书库空间','storage')+'</div>',
-    {long:()=>exportData(r,true),backup,...Object.fromEntries(list.map((n,i)=>['txt'+i,()=>exportData(n)]))})
+    {collect:()=>bench.collect(r),long:()=>exportData(r,true),backup,...Object.fromEntries(list.map((n,i)=>['txt'+i,()=>exportData(n)]))})
 }
 async function files(input){
   const list=Array.from(input).sort((a,b)=>a.name.localeCompare(b.name,'zh-CN',{numeric:true}))
@@ -936,7 +989,8 @@ async function files(input){
 async function commit(incoming,account,login=false,times,bound=false){
   if(!db||(!login&&db.sync!==account))throw Error('书库或账号已变更')
   const combined=merge(db.rows,incoming)
-  if(new TextEncoder().encode(JSON.stringify({...db,rows:combined,sync:account})).length>maxBytes)throw Error('合并后书库超过 24 MB，请先整理书库')
+  if(account)account.lastAt=Date.now()
+  if(new TextEncoder().encode(JSON.stringify({...db,rows:combined,sync:account})).length>maxBytes)throw Error('合并后书库超过 128 MiB，请先整理书库')
   if(mergeTimes(db.times,times)||bound)changed()
   if(login||combined.length!==db.rows.length||combined.some((r,i)=>r!==db.rows[i])){
     const c=current()
@@ -946,13 +1000,13 @@ async function commit(incoming,account,login=false,times,bound=false){
     if(c&&c.rev!==current()?.rev)toast('收到另一台设备的修改')
   }
   await flush()
-  lastSync=now();syncError='';quick()
+  lastSync=date(Date.now());syncError='';quick()
   if(desktop&&dlg.open&&dlg.dataset.sync==='open')syncDialog()
   return combined
 }
 async function automatic(login,manual=false,opening=false){
   if(manual&&(synching||suspended))throw Error('正在连接，请稍后再试')
-  if(!db||synching||suspended||(!db.sync&&!login)||(!opening&&!manual&&(dlg.open||document.hidden&&android)))return
+  if(confidential||!db||synching||suspended||(!db.sync&&!login)||(!opening&&!manual&&(dlg.open||document.hidden&&android)))return
   const original=db.sync
   const vault=db
   synching=true;quick()
@@ -967,6 +1021,7 @@ async function automatic(login,manual=false,opening=false){
         if(vault!==db||!login&&args[2]&&original!==db.sync||login&&db.sync===original&&dlg.dataset.sync!=='login')throw Error('本次登录已取消')
         return commit(...args)
       },login)
+      changed()
     }else throw Error('请使用 Windows 或 Android 客户端')
     syncError=''
     if(manual)toast(android?'书库已同步':'已开启私密同步')
@@ -986,7 +1041,7 @@ function backup(){
    if(pass.trim().length<10||pass!==$('#backupRepeat').value)throw Error('口令至少 10 位，两次输入须一致')
    const k=await derive(pass)
    if(drafts)await flush(true)
-   const raw=await pack(k,{...db,sync:null,device:uid()})
+   const raw=await pack(k,{...db,settings:{...db.settings,gate:false,backgroundHost:false},sync:null,device:uid()})
    if(form===$('#dialog form')&&await api.export('想要写作书库-'+new Date().toISOString().slice(0,10)+'.ym',new TextEncoder().encode(raw))){close();toast('备份已保存')}
  })
 }
@@ -999,8 +1054,29 @@ const syncDialog=createConnectionUI({
 function storage(){
   const used=new TextEncoder().encode(JSON.stringify(db)).length
   const history=db.rows.reduce((sum,row)=>sum+row.history.length,0)
-  modal('书库空间','<h3>'+(used/1048576).toFixed(2)+' / 24 MB</h3><p>包含正文、回收站和 '+history+' 个历史快照。清理前建议先导出加密备份。</p>'+
-    (history?link('清理全部历史快照','clearHistory'):'')+link('导出备份','export'),{
+  modal('书库空间','<h3>'+(used/1048576).toFixed(2)+' MiB · 备份和同步上限 128 MiB</h3><p>包含正文、回收站和 '+history+' 个历史快照。清理前建议先导出加密备份。</p>'+
+    (confidential?'':link('自动恢复点 · 最近 7 个写作日','checkpoints'))+(history?link('清理全部历史快照','clearHistory'):'')+link('导出备份','export'),{
+    checkpoints:()=>{
+      const points=store.points()
+      modal('自动恢复点','<p>每天首次保存时记录，保留最近 7 个写作日。选择一天，将当时的书稿恢复为副本。不会覆盖现稿。</p>'+
+       (points.map((p,i)=>choice('clock',date(p.at),p.ids.length+' 条书库记录','point'+i)).join('')||'<p>保存书稿后会自动生成恢复点。</p>'),
+       Object.fromEntries(points.map((p,i)=>['point'+i,async()=>{
+         const old=primary(await store.loadRows(keys,p.ids))
+         const books=old.filter(b=>b.kind==='book'&&!b.gone)
+         modal('从恢复点复制一本书',books.map((b,i)=>choice('book',b.title,p.day,'retrieve'+i)).join('')||'<p>暂无书籍</p>',
+           Object.fromEntries(books.map((b,i)=>['retrieve'+i,async()=>{
+             const next={...db,rows:[...db.rows]}
+             function copyRow(r,parent=null){
+               const row=insert(next,r.kind,r.title+(parent?'':' · 恢复 '+p.day),parent,r.text)
+               for(const k of ['intro','bold','shortcut','coverImage','coverStyle'])if(r[k]!=null)row[k]=r[k]
+               for(const child of old)if(child.parent===r.id&&!child.gone)copyRow(child,row.id)
+             }
+             copyRow(b)
+             if(new TextEncoder().encode(JSON.stringify(next)).length>maxBytes)throw Error('没有足够的书库空间')
+             db.rows=next.rows;close();render();changed();await flush();toast('已恢复为新书');showShelf()
+           }])))
+       }])))
+    },
     clearHistory:()=>confirmBox('清理历史快照','将删除所有历史快照，保留正文和回收站。这项更改会同步到另一台设备。',async()=>{
       for(const row of db.rows)if(row.history.length)edit(db,row,{history:[]})
       changed();await flush();storage()
@@ -1012,7 +1088,8 @@ const folder=folderUI({$,esc,modal,close,submit,toast,attempt,android,invoke:(..
  chat.hide();$('#tour').hidden=true;openChapter(current());await flush()
 }})
 const chat=createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast,attempt,android,current,names,kindName,folder,
- available:()=>rows.filter(visible),prepare:()=>{if(innerWidth<1460)hideNotes();if(innerWidth<1160)document.body.classList.remove('catalog-open');document.body.classList.remove('drawer');$('#tour').hidden=true},
+ enabled:()=>!confidential,preview:()=>db?.settings.previewAI,available:()=>confidential?[]:rows.filter(r=>visible(r)&&!db.settings.noAI?.includes(byKey(r).at(-1).id)),prepare:()=>{bench.hide();if(innerWidth<1460)hideNotes();if(innerWidth<1160)document.body.classList.remove('catalog-open');document.body.classList.remove('drawer');$('#tour').hidden=true},
+ theme:customTheme,
  material:(a,done)=>{
    const book=byId(a.book)
    if(!visible(book)||book.kind!=='book')return toast('目标书籍已移除')
@@ -1027,7 +1104,7 @@ const chat=createChat({$,esc,icon,modal,close,confirmBox,submit,field,toast,atte
  }
 })
 bindPress({
-  attach:id=>attempt(()=>chat.attach(id)),
+  attach:id=>!confidential&&attempt(()=>chat.attach(id)),
   open:id=>attempt(()=>{
     const item=byId(id)
     if(!visible(item)||dlg.open)return
@@ -1037,7 +1114,34 @@ bindPress({
 })
 const {guide,tour,volume}=manualUI({$,modal,esc,close,link})
 
+const privacy=privacyUI({$,desktop,esc,modal,field,pwdField,submit,close,toast,changed,db:()=>db,link,choice,flush,open:async state=>{
+  if(confidential||synching||makingZip)throw Error('请等待当前操作结束')
+  suspended=true
+  leaveDesk();shelf.hide(false);browser.hide()
+  try{
+    await serial;await flush(true);await chat.flush()
+    if(state.create){(db.privateBooks??=[]).push(state.entry);changed();await flush()}
+    if(desktop&&db.sync)await desktop.host(false)
+  }catch(e){suspended=false;throw e}
+  confidential={...state,parent:db,native:drafts}
+  chat.stop()
+  drafts=null;scanDrafts=false;catalogBook=null;positions.clear()
+  document.body.classList.add('in-private')
+  enter(state.inner,keys)
+  toast('私密空间 · 自动加密保存')
+}})
+async function lockPrivate(){
+ if(!confidential||closingPrivate)return
+ closingPrivate=true
+ pauseTime();document.body.inert=true;document.body.style.visibility='hidden'
+ try{await flush();location.reload()}
+ catch(e){closingPrivate=false;document.body.inert=false;document.body.style.visibility='';throw e}
+}
 const actions={
+  dailyRestore,privacy:()=>confidential?lockPrivate():privacy.overview(),lockPrivate,
+  quit:()=>{quit=true;desktop.win('close')},
+  customTheme:()=>customTheme(),
+  split:()=>{hideNotes();chat.hide();bench.split();words()},
   draftFolder,
   goChat:chat.show,goAssistant:()=>chat.openKind("assistant"),goRole:()=>chat.openKind("role"),folder:()=>folder(),chat:chat.toggle,aiSettings:chat.settings,
   begin:()=>setup('new'),expert:()=>setup('expert'),pair:()=>setup('pair'),boot,welcome,
@@ -1072,6 +1176,7 @@ document.addEventListener('click',e=>{
   const target=e.target.closest('[data-act]')
   if(!target)return
   const id=target.dataset.act
+  if(confidential&&['sync','pair','goChat','goAssistant','goRole','chat','aiSettings','folder','boot','previous','draftFolder'].includes(id))return toast('私密空间已关闭联网和同步')
   if(id.startsWith('win-'))return desktop.win(id.slice(4))
   attempt(async()=>{
     const [op,key]=id.split('-')
@@ -1096,7 +1201,7 @@ $('#upload').onchange=e=>{const selected=Array.from(e.target.files);e.target.val
 $('#restore').onchange=e=>attempt(async()=>{
   const file=e.target.files[0];e.target.value=''
   if(!file)return
-  if(file.size>34*1024*1024)throw Error('备份文件过大')
+  if(file.size>176*1024*1024)throw Error('备份文件过大')
   const raw=await file.text()
   if(db){
     const password=pwdField('备份解锁口令','backupPass','required placeholder="输入备份口令"')
@@ -1107,6 +1212,10 @@ $('#restore').onchange=e=>attempt(async()=>{
       if(db!==vault||!$('#backupPass'))return
       const combined=merge(db.rows,state.vault.rows)
       if(new TextEncoder().encode(JSON.stringify({...db,rows:combined})).length>maxBytes)throw Error('书库空间不足')
+      for(const entry of state.vault.privateBooks||[]){
+        const list=db.privateBooks??=[]
+        if(!list.some(x=>x.raw===entry.raw))list.push({...entry,id:uid()})
+      }
       mergeTimes(db.times,state.vault.times);db.rows=combined;close();changed();render();await flush();toast('已合并备份')
     })
   }else await unlock(raw,false,true)
@@ -1131,10 +1240,12 @@ window.backAction=()=>{
   else if(browser.visible)browser.back()
   else if(shelf.visible)shelf.back(android?()=>attempt(async()=>{await flush();android.minimize()}):undefined)
   else if(!$('#notes').hidden)hideNotes()
+  else if(!$('#reference').hidden)bench.hide()
   else if(document.body.classList.contains('focus'))focus(false)
   else if(document.body.classList.contains('drawer'))document.body.classList.remove('drawer')
   else if(!$('#findbar').hidden)actions.endFind()
   else if(!db&&$('#bookname'))welcome()
+  else if(confidential)attempt(lockPrivate)
   else if(db)switchBooks()
   else if(android)attempt(async()=>{await flush();android.minimize()})
 }
@@ -1153,7 +1264,7 @@ if(android)window.tabletShortcut=(key,shiftKey)=>{
 function handleDeskKey(e){
  const key=e.key.toLowerCase()
  if(!e.ctrlKey||e.altKey||e.metaKey)return false
- const commands=e.shiftKey?{e:stats,d:catalog,m:actions.notes}:{
+ const commands=e.shiftKey?{l:actions.split,e:stats,d:catalog,m:actions.notes}:{
    '/':shortcutGuide,pageup:()=>jumpChapter(-1),pagedown:()=>jumpChapter(1),
    '[':()=>jumpChapter(-1),']':()=>jumpChapter(1)
  }
@@ -1183,6 +1294,7 @@ window.addEventListener('keydown',e=>{
     return
   }
   if(e.target.closest('#chat'))return
+  if(e.target===$('#refText')&&e.ctrlKey&&e.key.toLowerCase()==='s'){e.preventDefault();attempt(()=>flush(true));return}
   if(e.target!==editor&&e.target.closest('textarea,input,select,[contenteditable=true]'))return
   if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='b'){e.preventDefault();shelf.visible?shelf.hide():showShelf();return}
   if(browser.visible){browser.key(e);return}
@@ -1251,26 +1363,28 @@ window.addEventListener('resize',()=>{
   if(document.activeElement===editor)requestAnimationFrame(()=>editing.revealCaret())
 })
 
-document.addEventListener('visibilitychange',()=>{if(document.hidden){window.pauseInk();if(stopScan)close()}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){window.pauseInk();if(stopScan)close();if(android&&confidential&&!window.exportDone)attempt(lockPrivate)}})
 window.addEventListener('blur',window.pauseInk)
 if(desktop){
   document.body.classList.add('has-win')
   if(drafts)window.addEventListener('focus',()=>{if(db)attempt(()=>flush(true))})
   $('#windows').innerHTML=compact('minus','最小化','win-min')+compact('max','最大化或还原','win-max')+compact('close','关闭窗口','win-close')
   desktop.onSync((nonce,box)=>{
-    if(!db?.sync||suspended)return null
+    if(!db?.sync||suspended||confidential)return null
     const account=db.sync
     const task=serial.then(async()=>{
       if(!account||db.sync!==account||suspended)return null
       if(drafts)await flush(true)
       if(db.sync!==account||suspended)return null
-      return receive(account,nonce,box,commit,db.times)
+      return receive(account,nonce,box,commit,db.times,db.rows)
     })
     serial=task.catch(()=>{})
     return task.catch(()=>null)
   })
-  desktop.onClose(async()=>{try{pauseTime();await flush();await chat.flush();return true}catch(e){error(e);return false}})
-  desktop.onLock(()=>{suspended=true;if(dlg.dataset.connect)close();window.pauseInk()})
+  desktop.onClose(async()=>{try{pauseTime();await flush();await chat.flush()
+    if(!quit&&!confidential&&db?.sync&&db.settings.backgroundHost){desktop.win('min');return false}
+    return true}catch(e){error(e);return false}})
+  desktop.onLock(()=>{suspended=true;if(dlg.dataset.connect)close();window.pauseInk();if(confidential)attempt(lockPrivate)})
   desktop.onResume(window.resumeInk)
 }
 attempt(boot)

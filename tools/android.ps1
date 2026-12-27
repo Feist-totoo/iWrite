@@ -19,3 +19,7 @@ if($Offline){$flags+='--offline'}
 if($LASTEXITCODE){throw 'Gradle build failed'}
 New-Item -ItemType Directory -Force -Path ..\dist | Out-Null
 Copy-Item -LiteralPath app\build\outputs\apk\release\app-release.apk -Destination ..\dist\Writing-Android.apk
+if ($PSVersionTable.PSEdition -eq 'Desktop') { $env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath" }
+$version = (Get-Content -LiteralPath ..\package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric release version.' }
+Copy-Item -LiteralPath ..\dist\Writing-Android.apk -Destination "..\dist\iWrite-v$version-Android.apk"

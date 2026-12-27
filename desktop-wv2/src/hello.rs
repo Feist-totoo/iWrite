@@ -77,7 +77,7 @@ fn run_hello_native(hwnd_raw: isize) -> i32 {
             if pid != GetCurrentProcessId() || !IsWindowVisible(hwnd).as_bool() {
                 return Ok(-1);
             }
-            let message = HSTRING::from("想要写作 · 验证后可管理本机书库的同步账号");
+            let message = HSTRING::from("想要写作 · 请验证当前用户以访问书库或管理同步账号");
             let op: IAsyncOperation<UserConsentVerificationResult> =
                 verifier.RequestVerificationForWindowAsync(hwnd, &message)?;
             let result = op.join()?;

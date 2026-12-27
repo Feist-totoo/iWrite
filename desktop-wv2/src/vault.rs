@@ -17,7 +17,7 @@ use windows::Win32::UI::Shell::{
     KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
 };
 
-const MAX_VAULT_RAW: usize = 34 * 1024 * 1024;
+const MAX_VAULT_RAW: usize = 176 * 1024 * 1024;
 
 pub fn data_folder() -> PathBuf {
     let base = env::var_os("LOCALAPPDATA")

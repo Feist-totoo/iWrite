@@ -1,3 +1,4 @@
+import {journalView} from './journal.mjs'
 import {duration,progress,idleOptions} from './writing.mjs'
 
 const signed=n=>(n>0?'+':'')+n
@@ -5,7 +6,7 @@ const text=(el,value)=>{if(el&&el.textContent!==value)el.textContent=value}
 const when=ms=>new Date(ms).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
 const goalLabel=r=>[r.words?r.words+' 字':'',r.minutes?r.minutes+' 分钟':''].filter(Boolean).join(' · ')
 
-export function practiceUI({$,session:s,modal,close,changed,toast,confirmBox,editor,tick}){
+export function practiceUI({$,session:s,modal,close,changed,toast,confirmBox,editor,tick,esc}){
  const running=$('#running'),footer=running.parentElement
  let shown=false
  function render(){
@@ -63,7 +64,8 @@ export function practiceUI({$,session:s,modal,close,changed,toast,confirmBox,edi
      '<div class="presets"><button type="button" data-preset="500,15">500 字 · 15 分</button><button type="button" data-preset="1000,30">1000 字 · 30 分</button><button type="button" data-preset=",">不限</button></div>'+
      '<p>输入正文开始计时，切到后台自动暂停。开启记录后才计算净增字数，删除会扣减。</p>'+
      '<button type="submit" class="submit primary" data-act="track">开始本轮记录</button></form>'
-   modal('写作统计',head+active+history+'</div>',{
+   modal('写作统计',head+active+'<button class="link" data-act="journal">长期统计 · 周 / 月 / 年</button>'+history+'</div>',{
+     journal:()=>journalView({db:s.db,modal,esc,duration,back:stats}),
      hold:()=>{s.hold();if(s.paused){changed();stats()}else back()},
      stop:()=>{s.finish();changed();close();tick();toast('本轮已保存 · '+duration(r.ms)+' · '+signed(r.net)+' 字')},
      reset:()=>confirmBox('重置本轮？','本轮字数和计时将归零，目标与累计时长保留。',()=>{

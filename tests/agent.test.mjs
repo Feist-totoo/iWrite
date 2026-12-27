@@ -15,7 +15,7 @@ test('MCP restricts grants per turn, pages chapters, excludes unrelated names',a
  const call=async(name,args)=>(await send('tools/call',{name,arguments:args})).result
  assert.equal((await send('tools/list')).error.code,-32002)
  await send('initialize');await send('notifications/initialized')
- assert.equal((await send('tools/list')).result.tools.length,5)
+ assert.equal((await send('tools/list')).result.tools.length,6)
  const ref=manifest[0].ref
  assert.match(ref,/^iwrite:\/\/ref\/[0-9a-f]{64}$/)
  assert.equal(ref,await uri({...book,title:'改名'}))

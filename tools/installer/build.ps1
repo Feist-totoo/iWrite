@@ -1,6 +1,10 @@
 ﻿[CmdletBinding()]
 param([string]$Compiler = $env:ISCC)
 $ErrorActionPreference = 'Stop'
+# A PowerShell 7 parent may omit the Windows PowerShell module directory.
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    $env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+}
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $version = (Get-Content -Raw -Encoding UTF8 "$root\package.json" | ConvertFrom-Json).version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric release version.' }

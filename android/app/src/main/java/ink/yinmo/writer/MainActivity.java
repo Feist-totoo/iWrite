@@ -319,6 +319,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void share(String text){
             runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"分享章节")));
         }
+        @JavascriptInterface public synchronized String pages(String op,String input){
+            return RevisionStore.handle(getNoBackupFilesDir(),op,input);
+        }
         @JavascriptInterface public String load(boolean backup){
             AtomicFile f=backup?previous:library;
             try{return new String(f.readFully(),StandardCharsets.UTF_8);}
@@ -358,6 +361,42 @@ public class MainActivity extends Activity {
                        .setType(mime).putExtra(Intent.EXTRA_TITLE,name);
                     startActivityForResult(intent,12);
                 }catch(Exception e){exported(-1);}
+            });
+        }
+        @JavascriptInterface public void discover(){
+            worker.execute(()->{
+                org.json.JSONArray found=new org.json.JSONArray();
+                try{
+                    ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+                    for(Network net:cm.getAllNetworks()){
+                        NetworkCapabilities caps=cm.getNetworkCapabilities(net);
+                        LinkProperties link=cm.getLinkProperties(net);
+                        if(caps==null||link==null||caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)||
+                           !(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)))continue;
+                        for(LinkAddress a:link.getLinkAddresses()){
+                            if(!lan(a.getAddress().getHostAddress())||a.getPrefixLength()>30||a.getPrefixLength()<8)continue;
+                            try(java.net.DatagramSocket socket=new java.net.DatagramSocket(null)){
+                                net.bindSocket(socket);
+                                socket.bind(new InetSocketAddress(a.getAddress(),0));
+                                socket.setBroadcast(true);
+                                byte[] target=a.getAddress().getAddress();
+                                for(int i=a.getPrefixLength();i<32;i++)target[i/8]|=(byte)(128>>(i%8));
+                                byte[] query="IWRITE_DISCOVER_V1".getBytes(StandardCharsets.US_ASCII);
+                                socket.send(new java.net.DatagramPacket(query,query.length,java.net.InetAddress.getByAddress(target),47232));
+                                IpPrefix range=new IpPrefix(a.getAddress(),a.getPrefixLength());
+                                long until=android.os.SystemClock.elapsedRealtime()+1600;
+                                while(android.os.SystemClock.elapsedRealtime()<until&&found.length()<12){
+                                    socket.setSoTimeout((int)Math.max(1,until-android.os.SystemClock.elapsedRealtime()));
+                                    java.net.DatagramPacket p=new java.net.DatagramPacket(new byte[64],64);
+                                    socket.receive(p);
+                                    String host=p.getAddress().getHostAddress();
+                                    if(p.getPort()==47232&&range.contains(p.getAddress())&&lan(host)&&"IWRITE_HOST_V1".equals(new String(p.getData(),0,p.getLength(),StandardCharsets.US_ASCII)))found.put(host);
+                                }
+                            }catch(IOException ignored){}
+                        }
+                    }
+                }catch(Exception ignored){}
+                call("window.discoveryDone?.("+found.toString()+")");
             });
         }
         @JavascriptInterface public synchronized boolean connect(String ip){
@@ -438,7 +477,7 @@ public class MainActivity extends Activity {
             String request=outgoing.poll(25,TimeUnit.SECONDS);
             if(request==null||request.isEmpty())throw new IOException();
             s.getOutputStream().write((request+"\n").getBytes(StandardCharsets.US_ASCII));
-            result=line(in,34*1024*1024);
+            result=line(in,176*1024*1024);
             err="";
         }catch(Exception ignored){}finally{
             busy=false;
@@ -454,6 +493,7 @@ public class MainActivity extends Activity {
             && (flags & (KeyEvent.META_ALT_ON|KeyEvent.META_META_ON))==0){
             boolean shifted=(flags & KeyEvent.META_SHIFT_ON)!=0;
             String key=switch(event.getKeyCode()){
+                case KeyEvent.KEYCODE_L -> shifted?"l":null;
                 case KeyEvent.KEYCODE_E -> shifted?"e":null;
                 case KeyEvent.KEYCODE_D -> shifted?"d":null;
                 case KeyEvent.KEYCODE_M -> shifted?"m":null;
